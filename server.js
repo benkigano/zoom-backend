@@ -61,8 +61,10 @@ import {
   createCourtStudySchedulingDiagnostic,
   createCommunityStudyZoomSchedule,
   createUtcScheduleWindow,
+  formatConfirmedStudySchedule,
   formatCourtStudySetupFailure,
   getScheduledDurationMinutes,
+  resolveConfirmedPresentationTimezone,
   resolveCourtStudyScheduleDuration,
   resolveCourtStudyInvitationToken,
   resolveZoomCreationDisposition,
@@ -2631,6 +2633,184 @@ if (!clientId || !redirectUri) {
   }
 });
 
+function renderProfessionalStudyConfirmation({
+  studyName,
+  meeting,
+  request,
+  organizerEmail,
+  invitationDelivered = false,
+  setupCompleted = false,
+}) {
+  const safeStudyName = escapeHtml(studyName);
+  const safeEmail = escapeHtml(
+    String(organizerEmail || "").trim() || "Not available"
+  );
+
+  if (!setupCompleted) {
+    return `
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Zoom Account Connected | Court of Compassion</title>
+  <style>
+    body { margin:0; background:#f7f2e9; color:#24324a; font-family:Arial,Helvetica,sans-serif; }
+    .page { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:32px 18px; box-sizing:border-box; }
+    .card { width:100%; max-width:620px; background:#fff; border:1px solid #e5e7eb; border-radius:14px; overflow:hidden; box-shadow:0 8px 24px rgba(0,0,0,.06); }
+    .header { background:#0b2a68; color:#fff; text-align:center; padding:30px 24px; border-bottom:4px solid #d8b24c; }
+    .brand { color:#f2c94c; font-size:13px; font-weight:700; letter-spacing:2px; margin-bottom:12px; }
+    .header h1 { margin:0; font-size:28px; line-height:1.25; }
+    .content { padding:32px; line-height:1.65; font-size:16px; }
+    .notice { margin:24px 0; padding:18px; background:#fff8df; border-left:4px solid #b38a00; }
+    .continue { font-weight:700; color:#0b2a68; }
+    .footer { border-top:1px solid #e5e7eb; padding:20px 32px; text-align:center; color:#687386; font-size:13px; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <main class="card">
+      <header class="header">
+        <div class="brand">COURT OF COMPASSION</div>
+        <h1>Zoom Account Connected</h1>
+      </header>
+      <div class="content">
+        <p>Your Zoom account is connected. No ${safeStudyName} meeting was created by this authorization step.</p>
+        <p><strong>Hosting Zoom account:</strong> ${safeEmail}</p>
+        <div class="notice">This page confirms only the Zoom account connection. It does not confirm meeting scheduling or invitation delivery.</div>
+        <p class="continue">Follow the next instructions from the Court of Compassion.</p>
+      </div>
+      <footer class="footer">Court of Compassion<br />Justice • Truth • Social Relevance</footer>
+    </main>
+  </div>
+</body>
+</html>`;
+  }
+
+  if (!meeting) {
+    return `
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${safeStudyName} Setup Outcome | Court of Compassion</title>
+  <style>
+    body { margin:0; background:#f7f2e9; color:#24324a; font-family:Arial,Helvetica,sans-serif; }
+    .page { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:32px 18px; box-sizing:border-box; }
+    .card { max-width:620px; background:#fff; border:1px solid #e5e7eb; border-radius:14px; padding:32px; box-shadow:0 8px 24px rgba(0,0,0,.06); }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <main class="card">
+      <h1>${safeStudyName} setup outcome</h1>
+      <p>Meeting setup was reported as complete, but saved meeting details are unavailable for schedule presentation.</p>
+      <p><strong>Hosting Zoom account:</strong> ${safeEmail}</p>
+      ${invitationDelivered
+        ? `<p>The ${safeStudyName} Session Ready invitation was reported as sent.</p>`
+        : `<p>Invitation delivery is not confirmed.</p>`}
+      <p>Contact Court of Compassion for the saved schedule; do not create another meeting or retry authorization.</p>
+    </main>
+  </div>
+</body>
+</html>`;
+  }
+
+  let schedule = null;
+  let schedulePresentationError = null;
+
+  try {
+    const presentationTimezone =
+      resolveConfirmedPresentationTimezone({
+        meetingTimezone: meeting.timezone,
+        requestTimezone: request?.timezone,
+      });
+    schedule = formatConfirmedStudySchedule({
+      scheduledStart: meeting.scheduledStart,
+      scheduledEnd: meeting.scheduledEnd,
+      timezone: presentationTimezone,
+    });
+  } catch (presentationError) {
+    schedulePresentationError =
+      presentationError?.message ||
+      "Confirmed local schedule information is unavailable.";
+  }
+
+  const safeDate = schedule
+    ? escapeHtml(schedule.date)
+    : "";
+  const safeStart = schedule
+    ? escapeHtml(schedule.startTime)
+    : "";
+  const safeEnd = schedule
+    ? escapeHtml(schedule.endTime)
+    : "";
+  const safeTimezone = schedule
+    ? escapeHtml(schedule.timezone)
+    : "";
+  const safeTimezoneLabel = schedule
+    ? escapeHtml(schedule.timezoneLabel)
+    : "";
+  const safePresentationError =
+    escapeHtml(schedulePresentationError || "");
+
+  return `
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${safeStudyName} Setup Complete | Court of Compassion</title>
+  <style>
+    body { margin:0; background:#f7f2e9; color:#24324a; font-family:Arial,Helvetica,sans-serif; }
+    .page { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:32px 18px; box-sizing:border-box; }
+    .card { width:100%; max-width:620px; background:#fff; border:1px solid #e5e7eb; border-radius:14px; overflow:hidden; box-shadow:0 8px 24px rgba(0,0,0,.06); }
+    .header { background:#0b2a68; color:#fff; text-align:center; padding:30px 24px; border-bottom:4px solid #d8b24c; }
+    .brand { color:#f2c94c; font-size:13px; font-weight:700; letter-spacing:2px; margin-bottom:12px; }
+    .header h1 { margin:0; font-size:28px; line-height:1.25; }
+    .content { padding:32px; line-height:1.65; font-size:16px; }
+    .success { width:54px; height:54px; margin:0 auto 24px auto; border-radius:50%; background:#eaf7ed; color:#17823b; display:flex; align-items:center; justify-content:center; font-size:30px; font-weight:700; }
+    .schedule { margin:24px 0; padding:18px; background:#ecfdf3; border:1px solid #abefc6; border-radius:10px; }
+    .notice { margin:24px 0; padding:18px; background:#fff8df; border-left:4px solid #b38a00; }
+    .continue { font-weight:700; color:#0b2a68; }
+    .close { margin-top:28px; color:#6b7280; font-size:14px; }
+    .footer { border-top:1px solid #e5e7eb; padding:20px 32px; text-align:center; color:#687386; font-size:13px; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <main class="card">
+      <header class="header">
+        <div class="brand">COURT OF COMPASSION</div>
+        <h1>${safeStudyName} Setup Complete</h1>
+      </header>
+      <div class="content">
+        <div class="success">✓</div>
+        <p>Your <strong>${safeStudyName}</strong> Zoom meeting was created and scheduled.</p>
+        ${schedule
+          ? `<div class="schedule">
+               <strong>Confirmed session</strong><br />
+               ${safeDate}<br />
+               ${safeStart} to ${safeEnd} ${safeTimezoneLabel}<br />
+               <strong>Duration:</strong> ${schedule.durationMinutes} minutes<br />
+               <strong>Timezone:</strong> ${safeTimezone}
+             </div>`
+          : `<div class="notice"><strong>Confirmed local schedule unavailable.</strong><br />${safePresentationError}<br />The meeting outcome is confirmed separately below; no additional scheduling attempt is required.</div>`}
+        <p><strong>Hosting Zoom account:</strong> ${safeEmail}</p>
+        ${invitationDelivered
+          ? `<p>The <strong>${safeStudyName} Session Ready</strong> invitation was sent to the organizer.</p>
+             <p class="continue">Invite participants from the Session Ready email. Do not distribute a direct Zoom link in place of Court-managed participant invitations.</p>`
+          : `<div class="notice">The Zoom meeting was created, but the Session Ready invitation delivery is not confirmed. Court staff will verify or recover invitation delivery only.</div>`}
+        <p class="close">You may now close this page.</p>
+      </div>
+      <footer class="footer">Court of Compassion<br />Justice • Truth • Social Relevance</footer>
+    </main>
+  </div>
+</body>
+</html>`;
+}
+
 // ========================================================
 // COURT STUDY ZOOM CONNECT — HOST ACCOUNT CONFIRMATION
 // ========================================================
@@ -4461,6 +4641,7 @@ if (basicDurationChoiceRequired) {
 // COMMUNITY-HOSTED COURT STUDY:
 // automatically schedule and create Zoom after OAuth success
 // ==========================================================
+let professionalConfirmationMeeting = null;
 if (
   courtStudyRequest.meetingFormat === "COMMUNITY_HOSTED" &&
   requestId
@@ -4552,6 +4733,11 @@ if (
 
   connectedStudySetupCompleted = true;
   connectedStudyDurationMinutes = automaticDurationMinutes;
+  professionalConfirmationMeeting =
+    setupResult.zoomResult?.responseBody?.meeting ||
+    setupResult.scheduleResult?.meeting ||
+    courtStudyRequest.courtStudyMeeting ||
+    null;
   callbackStage = "setup_complete";
   console.log("Community study OAuth setup complete", {
     requestId,
@@ -4581,173 +4767,17 @@ if (
    const connectedStudyName = connectedRequestIsBookStudy
      ? "Book Study"
      : "Court Study";
-   const confirmationTitle = connectedStudySetupCompleted
-     ? `${connectedStudyName} Setup Complete`
-     : "Zoom Account Connected";
-
-   const safeConnectedZoomEmail =
-  (connectedZoomEmail || "Not available")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
-
-   return res.status(200).type("html").send(`
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta
-    name="viewport"
-    content="width=device-width, initial-scale=1"
-  />
-
-  <title>${confirmationTitle} | Court of Compassion</title>
-  
-  <style>
-    body {
-      margin: 0;
-      background: #f7f2e9;
-      color: #24324a;
-      font-family: Arial, Helvetica, sans-serif;
-    }
-
-    .page {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 32px 18px;
-      box-sizing: border-box;
-    }
-
-    .card {
-      width: 100%;
-      max-width: 620px;
-      background: #ffffff;
-      border: 1px solid #e5e7eb;
-      border-radius: 14px;
-      overflow: hidden;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
-    }
-
-    .header {
-      background: #0b2a68;
-      color: #ffffff;
-      text-align: center;
-      padding: 30px 24px;
-      border-bottom: 4px solid #d8b24c;
-    }
-
-    .brand {
-      color: #f2c94c;
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      margin-bottom: 12px;
-    }
-
-    .header h1 {
-      margin: 0;
-      font-size: 28px;
-      line-height: 1.25;
-    }
-
-    .content {
-      padding: 32px;
-      line-height: 1.65;
-      font-size: 16px;
-    }
-
-    .success {
-      width: 54px;
-      height: 54px;
-      margin: 0 auto 24px auto;
-      border-radius: 50%;
-      background: #eaf7ed;
-      color: #17823b;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 30px;
-      font-weight: 700;
-    }
-
-    .notice {
-      margin: 24px 0;
-      padding: 18px;
-      background: #fff8df;
-      border-left: 4px solid #b38a00;
-    }
-
-    .continue {
-      font-weight: 700;
-      color: #0b2a68;
-      font-size: 17px;
-    }
-
-    .close {
-      margin-top: 28px;
-      color: #6b7280;
-      font-size: 14px;
-    }
-
-    .footer {
-      border-top: 1px solid #e5e7eb;
-      padding: 20px 32px;
-      text-align: center;
-      color: #687386;
-      font-size: 13px;
-    }
-  </style>
-</head>
-
-<body>
-  <div class="page">
-    <div class="card">
-
-      <div class="header">
-        <div class="brand">COURT OF COMPASSION</div>
-        <h1>${connectedStudySetupCompleted
-          ? `${connectedStudyName} Setup Complete`
-          : "Zoom Connected Successfully"}</h1>
-      </div>
-
-      <div class="content">
-        <div class="success">✓</div>
-
-        ${connectedStudySetupCompleted
-          ? `<p>Your ${connectedStudyName} Zoom meeting was created and scheduled for <strong>${connectedStudyDurationMinutes} minutes</strong>.</p>`
-          : `<p>Your Zoom account is connected. No study meeting was created by this authorization step.</p>`}
-
-        <p>
-  <strong>Hosting Zoom account:</strong>
-  ${safeConnectedZoomEmail}
-</p>
-
-        ${connectedStudySetupCompleted
-          ? `<p>The <strong>${connectedStudyName} Session Ready</strong> invitation was sent to the organizer.</p>
-             <div class="notice">Check your email for the confirmed meeting information and instructions for inviting participants.</div>
-             <p class="continue">Your next step is to check that email and invite participants using the provided instructions.</p>`
-          : `<div class="notice">This page confirms only the Zoom account connection. This authorization step did not schedule or create a study meeting or send a Session Ready invitation. Wait for the Court's scheduling instructions.</div>
-             <p class="continue">Follow the next instructions from the Court of Compassion.</p>`}
-
-        <p class="close">
-          You may now close this page.
-        </p>
-      </div>
-
-      <div class="footer">
-        Court of Compassion<br />
-        Justice • Truth • Social Relevance
-      </div>
-
-    </div>
-  </div>
-</body>
-</html>
-`);
+   return res.status(200).type("html").send(
+     renderProfessionalStudyConfirmation({
+       studyName: connectedStudyName,
+       meeting: professionalConfirmationMeeting,
+       request: courtStudyRequest,
+       organizerEmail: connectedZoomEmail,
+       invitationDelivered:
+         connectedStudySetupCompleted === true,
+       setupCompleted: connectedStudySetupCompleted,
+     })
+   );
     
   } catch (error) {
     if (
@@ -5036,138 +5066,21 @@ console.log("Community study duration continuation complete", {
   invitationSent: true,
 });
 
-return res.status(200).type("html").send(`
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta
-    name="viewport"
-    content="width=device-width, initial-scale=1"
-  />
-  <title>${studyDisplayName} Scheduled | Court of Compassion</title>
+const continuationMeeting =
+  setupResult.zoomResult?.responseBody?.meeting ||
+  setupResult.scheduleResult?.meeting ||
+  null;
 
-  <style>
-    * {
-      box-sizing: border-box;
-    }
-
-    body {
-      margin: 0;
-      background: #f7f2e9;
-      color: #14285c;
-      font-family: Arial, Helvetica, sans-serif;
-      line-height: 1.55;
-    }
-
-    .page {
-      min-height: 100vh;
-      padding: 48px 20px;
-    }
-
-    .card {
-      width: 100%;
-      max-width: 700px;
-      margin: 0 auto;
-      background: #ffffff;
-      border: 1px solid #e5e7eb;
-      border-radius: 16px;
-      overflow: hidden;
-      box-shadow: 0 12px 32px rgba(15, 35, 80, 0.08);
-    }
-
-    .header {
-      background: #0b2a68;
-      color: #ffffff;
-      text-align: center;
-      padding: 30px 32px 26px;
-      border-bottom: 4px solid #d6ad2f;
-    }
-
-    .court-name {
-      margin: 0 0 8px;
-      color: #f2c94c;
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      text-transform: uppercase;
-    }
-
-    .header h1 {
-      margin: 0;
-      font-size: 30px;
-    }
-
-    .content {
-      padding: 34px;
-    }
-
-    .success-box {
-      background: #ecfdf3;
-      border: 1px solid #abefc6;
-      border-radius: 10px;
-      padding: 20px;
-      margin-bottom: 24px;
-    }
-
-    .success-box strong {
-      display: block;
-      margin-bottom: 6px;
-      color: #067647;
-      font-size: 18px;
-    }
-
-    p {
-      margin: 0 0 16px;
-      color: #475467;
-    }
-
-    .footer {
-      padding: 20px 34px 28px;
-      text-align: center;
-      color: #667085;
-      font-size: 12px;
-    }
-  </style>
-</head>
-
-<body>
-  <div class="page">
-    <main class="card">
-
-      <header class="header">
-        <div class="court-name">Court of Compassion</div>
-        <h1>${studyDisplayName} Scheduled</h1>
-      </header>
-
-      <div class="content">
-
-        <div class="success-box">
-          <strong>Your ${studyDisplayName} Zoom meeting was created.</strong>
-          It is scheduled for <strong>40 minutes</strong>.
-        </div>
-
-        <p>
-          The ${studyDisplayName} Session Ready invitation was sent to the organizer.
-        </p>
-
-        <p>
-          Check your email for the confirmed meeting information and instructions
-          for inviting participants. Your next step is to follow those instructions.
-        </p>
-
-      </div>
-
-      <footer class="footer">
-        Court of Compassion &nbsp;•&nbsp;
-        Justice • Truth • Social Relevance
-      </footer>
-
-    </main>
-  </div>
-</body>
-</html>
-`);
+return res.status(200).type("html").send(
+  renderProfessionalStudyConfirmation({
+    studyName: studyDisplayName,
+    meeting: continuationMeeting,
+    request: courtStudyRequest,
+    organizerEmail,
+    invitationDelivered: true,
+    setupCompleted: true,
+  })
+);
       
     } catch (error) {
       console.error(
@@ -17041,10 +16954,10 @@ async function sendCommunityHostedZoomApprovalEmail({
   ? "Study Material: Emet the Amicus"
   : `Host group or community: ${safeHostGroupName}`, 
     `Approved session: ${readableSessionTime}`,
+    `Study request reference: ${requestId}`,
   "",
-isBookStudy
-  ? "Remember to keep the Zoom account you just confirmed signed in. Return to this email and select Continue to Zoom below."
-  : "Before you continue, open Zoom in a new browser tab and sign in to the Zoom account you want to use to host this Court Study.",
+  "If you are already signed in to Zoom using the email address associated with this study request, keep that Zoom account open.",
+  "If you are not already signed in, open Zoom and sign in using the correct email address before continuing.",
 "",
 isBookStudy
   ? "Court of Compassion will verify the Zoom account you authorize. After authorization, you will return to Court of Compassion, where your Book Study setup will continue. You do not need to create or schedule the Zoom meeting yourself."
@@ -17106,7 +17019,8 @@ isBookStudy
   ${isBookStudy
     ? `<strong>Study Material:</strong> Emet the Amicus<br />`
     : `<strong>Host Group or Community:</strong> ${safeHostGroupName}<br />`}
-  <strong>Approved Session:</strong> ${readableSessionTime}
+  <strong>Approved Session:</strong> ${readableSessionTime}<br />
+  <strong>Study Request Reference:</strong> ${escapeHtml(requestId)}
 </p>  
 
               <p>
@@ -17116,19 +17030,11 @@ isBookStudy
 </p>
 
               <p>
-  ${isBookStudy
-  ? `Remember to keep the Zoom account you just confirmed signed in.
-     Return to this email and then click Continue to Zoom below.
-     Court of Compassion will verify the Zoom account you authorize.
-     After authorization, you will return to Court of Compassion, where
-     your Book Study setup will continue.
-     You do not need to create or schedule the Zoom meeting yourself.`
-  : `Before you continue, open Zoom in a new browser tab and sign in to
-     the Zoom account you want to use to host this Court Study.
-     Leave that Zoom account signed in, return to this email, and then
-     click Continue to Zoom below. When the Zoom connection is complete,
-     Zoom will automatically return you to Court of Compassion, where
-     your Court Study setup will continue.`}
+  If you are already signed in to Zoom using the email address associated
+  with this study request, continue keeping that Zoom account open.
+  If you are not already signed in, open Zoom and sign in using the correct
+  email address before continuing. Court of Compassion will verify the
+  matching Zoom account during authorization.
 </p>
 
               <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0;">
@@ -19790,12 +19696,37 @@ const recordingUrl = isRulesStudy
 ).trim();
 
       
-      const timezone =
-        meeting.timezone ||
-        courtStudyRequest.timezone ||
-        "America/Los_Angeles";
-
       const scheduledStart = new Date(meeting.scheduledStart);
+      const scheduledEnd = new Date(meeting.scheduledEnd);
+
+      let confirmedSchedule = null;
+      let readableSessionTime =
+        "Confirmed local session details unavailable";
+
+      try {
+        const timezone =
+          resolveConfirmedPresentationTimezone({
+            meetingTimezone: meeting.timezone,
+            requestTimezone: courtStudyRequest.timezone,
+          });
+        confirmedSchedule =
+          formatConfirmedStudySchedule({
+            scheduledStart,
+            scheduledEnd,
+            timezone,
+          });
+        readableSessionTime =
+          `${confirmedSchedule.readable} — ${timezone}`;
+      } catch (schedulePresentationError) {
+        console.warn(
+          "Public organizer invitation schedule presentation unavailable",
+          {
+            requestId: courtStudyRequest.id,
+            stage: "invitation_presentation",
+            code: "INVALID_PRESENTATION_SCHEDULE",
+          }
+        );
+      }
 
       const joinWindowOpensAt = new Date(
   scheduledStart.getTime() - 15 * 60 * 1000
@@ -19812,25 +19743,6 @@ const canJoinNow =
   Number.isFinite(scheduledEndMs) &&
   nowMs >= joinWindowOpensAt.getTime() &&
   nowMs < scheduledEndMs;
-      
-      const formattedDateTime =
-        new Intl.DateTimeFormat("en-US", {
-          timeZone: timezone,
-          month: "long",
-          day: "numeric",
-          year: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-          hour12: true,
-        }).format(scheduledStart);
-
-      const timezoneLabel =
-        timezone === "America/Los_Angeles"
-          ? "Pacific Time"
-          : timezone;
-
-      const readableSessionTime =
-        `${formattedDateTime} (${timezoneLabel})`;
 
       const hostGroupName = String(
         courtStudyRequest.hostGroupName ||
@@ -19906,6 +19818,15 @@ const canJoinNow =
     : "INTERVIEW",
           readableSessionTime,
           scheduledStart: scheduledStart.toISOString(),
+          sessionDate: confirmedSchedule?.startDate ?? null,
+          sessionStartTime: confirmedSchedule?.startTime ?? null,
+          sessionEndDate: confirmedSchedule?.endDate ?? null,
+          sessionEndTime: confirmedSchedule?.endTime ?? null,
+          sessionDurationMinutes:
+            confirmedSchedule?.durationMinutes ?? null,
+          sessionTimezone: confirmedSchedule?.timezone ?? null,
+          sessionTimezoneLabel:
+            confirmedSchedule?.timezoneLabel ?? null,
           joinWindowOpensAt: joinWindowOpensAt.toISOString(),
           joinUrl: joinUrl || null,
           usesZoomRegistration: Boolean(registrationUrl),
@@ -22743,38 +22664,31 @@ if (!participantZoomUrl) {
   };
 }
 
-      const timezone =
-        meeting.timezone ||
-        courtStudyRequest.timezone ||
-        "America/Los_Angeles";
+      let confirmedSchedule = null;
+      let readableSessionTime =
+        "Confirmed local session details unavailable";
 
-      const scheduledStart = new Date(
-        meeting.scheduledStart
-      );
-
-      const formattedDateTime =
-        new Intl.DateTimeFormat("en-US", {
-          timeZone: timezone,
-          month: "long",
-          day: "numeric",
-          year: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-          hour12: true,
-        }).format(scheduledStart);
-
-      const timezoneLabel =
-        timezone === "America/Los_Angeles"
-          ? "Pacific Time"
-          : timezone;
-
-      const meetingDurationMinutes = getScheduledDurationMinutes(
-        meeting.scheduledStart,
-        meeting.scheduledEnd
-      );
-
-      const readableSessionTime =
-        `${formattedDateTime} ${timezoneLabel} (${meetingDurationMinutes} minutes)`;
+      try {
+        const timezone =
+          resolveConfirmedPresentationTimezone({
+            meetingTimezone: meeting.timezone,
+            requestTimezone: courtStudyRequest.timezone,
+          });
+        confirmedSchedule =
+          formatConfirmedStudySchedule({
+            scheduledStart: meeting.scheduledStart,
+            scheduledEnd: meeting.scheduledEnd,
+            timezone,
+          });
+        readableSessionTime =
+          `${confirmedSchedule.readable} — ${timezone}`;
+      } catch (schedulePresentationError) {
+        console.warn("Session Ready schedule presentation unavailable", {
+          requestId,
+          stage: "invitation_presentation",
+          code: "INVALID_PRESENTATION_SCHEDULE",
+        });
+      }
 
       const interviewTitle = isRulesStudy
   ? [
@@ -22995,38 +22909,21 @@ const hostDisplayName = isCommunityHosted
       `Study Material: ${interviewTitle}`,
       `Session: ${readableSessionTime}`,
       "",
-      ...(recordingUrl
+      "INVITE COURT STUDY PARTICIPANTS",
+      "---------------------------------",
+      participantInviteComposerUrl,
+      "Use this private organizer action to review the participant invitation and send it through Court-managed registration.",
+      "",
+      ...(joinUrl
         ? [
-            "Watch the Selected Court Study Video:",
-            recordingUrl,
+            "PRIVATE ORGANIZER ZOOM ACCESS",
+            joinUrl,
+            "Use this link only to join the scheduled session as the organizer, not to distribute invitations.",
             "",
           ]
         : []),
-      ...(usesZoomRegistration
-  ? [
-      "Public Zoom Registration:",
-      registrationUrl,
       "",
-      isCommunityHosted
-        ? "FOR THE ORGANIZER AND PARTICIPANTS:"
-        : "FOR THE COURT STUDY ORGANIZER AND PARTICIPANTS:",
-      isCommunityHosted
-        ? "Each person—including the organizer—must register separately using the public Zoom Registration link above. After registration, Zoom will email that person a unique personal join link."
-        : "Each person—including the Court Study organizer—must register separately using the public Zoom Registration link above. After registration, Zoom will email that person a unique personal join link.",
-    ]
-  : [
-      "Zoom Meeting Join Link:",
-      participantZoomUrl,
-      "",
-      isCommunityHosted
-        ? "FOR THE ORGANIZER AND PARTICIPANTS:"
-        : "FOR THE COURT STUDY ORGANIZER AND PARTICIPANTS:",
-      "This meeting does not use Zoom participant registration. Use the Zoom join link above to enter the Court Study session.",
-    ]),
-      "",
-      isCommunityHosted
-  ? "READY-MADE PARTICIPANT INVITATION"
-  : "READY-MADE PARTICIPANT INVITATION",
+      "READY-MADE PARTICIPANT INVITATION",
       "---------------------------------",
       "",
       memberInvitationText,
@@ -23053,21 +22950,19 @@ const hostDisplayName = isCommunityHosted
 bookExcerptUrl,
     
       "",
-      ...(usesZoomRegistration
+      "INVITE BOOK STUDY PARTICIPANTS",
+      "---------------------------------",
+      participantInviteComposerUrl,
+      "Use this private organizer action to review the participant invitation and send it through Court-managed registration.",
+      "",
+      ...(joinUrl
         ? [
-            "Public Zoom Registration:",
-            registrationUrl,
+            "PRIVATE ORGANIZER ZOOM ACCESS",
+            joinUrl,
+            "Use this link only to join the scheduled session as the organizer, not to distribute invitations.",
             "",
-            "FOR THE ORGANIZER AND PARTICIPANTS:",
-            "Each person—including the organizer—must register separately using the public Zoom Registration link above. After registration, Zoom will email that person a unique personal join link.",
           ]
-        : [
-            "Zoom Meeting Join Link:",
-            participantZoomUrl,
-            "",
-            "FOR THE ORGANIZER AND PARTICIPANTS:",
-            "This meeting does not use Zoom participant registration. Use the Zoom join link above to enter the Book Study session.",
-          ]),
+        : []),
       "",
       "READY-MADE PARTICIPANT INVITATION",
       "---------------------------------",
@@ -23086,9 +22981,6 @@ bookExcerptUrl,
       `Interview: ${interviewTitle}`,
       `Session: ${readableSessionTime}`,
       "",
-      "Watch Interview Recording:",
-      recordingUrl,
-      "",
       ...(podcastUrl
         ? [
             "Listen to Podcast:",
@@ -23096,31 +22988,20 @@ bookExcerptUrl,
             "",
           ]
         : []),
-      ...(usesZoomRegistration
-  ? [
-      "Public Zoom Registration URL:",
-      registrationUrl,
+      "INVITE COURT STUDY PARTICIPANTS",
+      "---------------------------------",
+      participantInviteComposerUrl,
+      "Use this private organizer action to review the participant invitation and send it through Court-managed registration.",
       "",
-      isCommunityHosted
-        ? "FOR THE ORGANIZER AND PARTICIPANTS:"
-        : "FOR THE COURT STUDY ORGANIZER AND PARTICIPANTS:",
-      isCommunityHosted
-        ? "Each person—including the organizer—must register separately using the public Zoom Registration URL above. After registration, Zoom will email that person a unique personal join link."
-        : "Each person—including the Court Study organizer—must register separately using the public Zoom Registration URL above. After registration, Zoom will email that person a unique personal join link.",
-    ]
-  : [
-      "Zoom Meeting Join URL:",
-      participantZoomUrl,
-      "",
-      isCommunityHosted
-        ? "FOR THE ORGANIZER AND PARTICIPANTS:"
-        : "FOR THE COURT STUDY ORGANIZER AND PARTICIPANTS:",
-      "This meeting does not use Zoom participant registration. Use the Zoom join URL above to enter the Court Study session.",
-    ]),
-      "",
-      isCommunityHosted
-  ? "READY-MADE PARTICIPANT INVITATION"
-  : "READY-MADE PARTICIPANT INVITATION",
+      ...(joinUrl
+        ? [
+            "PRIVATE ORGANIZER ZOOM ACCESS",
+            joinUrl,
+            "Use this link only to join the scheduled session as the organizer, not to distribute invitations.",
+            "",
+          ]
+        : []),
+      "READY-MADE PARTICIPANT INVITATION",
       "-----------------------------------",
       "",
       memberInvitationText,
@@ -23132,6 +23013,8 @@ bookExcerptUrl,
        const safePodcastUrl = safeEmailWebUrl(podcastUrl);
         const safeParticipantZoomUrl =
   safeEmailWebUrl(participantZoomUrl);
+        const safeOrganizerJoinUrl =
+          safeEmailWebUrl(joinUrl);
 
       const memberEmailSubject = isBookStudy
   ? `Invitation: Book Study — ${interviewTitle}`
@@ -23380,138 +23263,6 @@ const safeMemberMailtoUrl =
   `
   : ""}
 
-                        <!-- MEDIA BUTTONS -->
-${!isBookStudy
-  ? `
-    <p style="margin:0 0 22px 0;">
-      <a
-        href="${safeRecordingUrl}"
-        target="_blank"
-        rel="noopener noreferrer"
-        style="
-          display:inline-block;
-          padding:11px 17px;
-          margin:4px 8px 4px 0;
-          background:#0b2a68;
-          color:#ffffff;
-          text-decoration:none;
-          border-radius:4px;
-          font-weight:bold;
-        "
-      >
-        ${isRulesStudy
-          ? "Watch Selected Court Study Video"
-          : "Watch Interview Recording"}
-      </a>
-
-      ${
-        podcastUrl
-          ? `
-            <a
-              href="${safePodcastUrl}"
-              target="_blank"
-              rel="noopener noreferrer"
-              style="
-                display:inline-block;
-                padding:11px 17px;
-                margin:4px 8px 4px 0;
-                background:#1976D2;
-                color:#ffffff;
-                text-decoration:none;
-                border-radius:4px;
-                font-weight:bold;
-              "
-            >
-              Listen to Podcast
-            </a>
-          `
-          : ""
-      }
-    </p>
-  `
-  : ""}
-
-                        <!-- REGISTRATION SECTION -->
-                        <h3
-                          style="
-                            margin:0 0 10px 0;
-                            color:#0b2a68;
-                            font-size:18px;
-                            line-height:24px;
-                          "
-                        >
-                          ${usesZoomRegistration
-  ? "Public Zoom Registration"
-  : "Zoom Meeting Join Link"}
-                        </h3>
-
-                        <p style="margin:0 0 12px 0;">
-                          ${usesZoomRegistration
-  ? "Share this registration link with participants:"
-  : "Share this Zoom meeting link with participants:"}
-                        </p>
-
-                        <p style="margin:0 0 18px 0;">
-                          <a
-                            href="${safeParticipantZoomUrl}"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style="
-                              display:inline-block;
-                              padding:12px 18px;
-                              background:#8a6500;
-                              color:#ffffff;
-                              text-decoration:none;
-                              border-radius:4px;
-                              font-weight:bold;
-                            "
-                          >
-                            ${isBookStudy
-  ? usesZoomRegistration
-    ? "Register for the Book Study Session"
-    : "Join the Book Study Session"
-  : usesZoomRegistration
-    ? "Register for the Court Study Session"
-    : "Join the Court Study Session"}
-                          </a>
-                        </p>
-
-                        <div
-                          style="
-                            margin:0 0 22px 0;
-                            padding:13px 14px;
-                            background:#fff7dd;
-                            border-left:4px solid #8a6500;
-                            color:#172554;
-                          "
-                        >
-                         <strong>
-  ${
-    isBookStudy
-      ? "For the Book Study organizer and participants:"
-      : isCommunityHosted
-        ? "For the organizer and participants:"
-        : "For the Court Study organizer and participants:"
-  }
-</strong>
-
-${
-  isBookStudy
-    ? (
-        usesZoomRegistration
-          ? "Each person—including the Book Study organizer—must register separately using the gold Register for the Book Study Session button. After registration, Zoom will email that person a unique personal join link."
-          : "This meeting does not use Zoom participant registration. The organizer and participants should use the gold Join the Book Study Session button above to enter the meeting."
-      )
-    : isCommunityHosted
-      ? (
-          usesZoomRegistration
-            ? "Each person—including the organizer—must register separately using the gold Register for the Court Study Session button. After registration, Zoom will email that person a unique personal join link."
-            : "This meeting does not use Zoom participant registration. The organizer and participants should use the gold Join the Court Study Session button above to enter the meeting."
-        )
-      : "Each person—including the Court Study organizer—must register separately using the gold Register for the Court Study Session button. After registration, Zoom will email that person a unique personal join link."
-} 
-                        </div>
-
                         <!-- PARTICIPANT INVITATION -->
                         <h3
                           style="
@@ -23559,7 +23310,24 @@ ${
   `
   : ""}
 
-                        
+                        ${joinUrl
+  ? `
+    <div style="margin:18px 0 12px 0;padding:13px 14px;background:#f3f6fa;border-left:4px solid #0b2a68;">
+      <strong style="color:#0b2a68;">Private organizer meeting access</strong>
+      <p style="margin:8px 0 10px 0;">
+        Use this Zoom link only when joining the scheduled session as the organizer. It is separate from participant invitations.
+      </p>
+      <a
+        href="${safeOrganizerJoinUrl}"
+        target="_blank"
+        rel="noopener noreferrer"
+        style="display:inline-block;padding:10px 16px;background:#ffffff;color:#0b2a68;text-decoration:none;border:1px solid #0b2a68;border-radius:4px;font-weight:bold;"
+      >
+        Open Organizer Zoom Access
+      </a>
+    </div>
+  `
+  : ""}
 
                         
 

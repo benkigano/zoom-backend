@@ -71,6 +71,127 @@ export function getScheduledDurationMinutes(
   return difference / 60000;
 }
 
+export function resolveConfirmedPresentationTimezone({
+  meetingTimezone,
+  requestTimezone,
+}) {
+  const timezone =
+    typeof meetingTimezone === "string" && meetingTimezone.trim()
+      ? meetingTimezone.trim()
+      : typeof requestTimezone === "string" && requestTimezone.trim()
+        ? requestTimezone.trim()
+        : null;
+
+  if (!timezone) {
+    throw new Error(
+      "Confirmed study timezone is missing."
+    );
+  }
+
+  try {
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+    }).format(new Date("2026-01-01T00:00:00Z"));
+  } catch {
+    throw new Error(
+      "Confirmed study timezone is invalid."
+    );
+  }
+
+  return timezone;
+}
+
+export function formatConfirmedStudySchedule({
+  scheduledStart,
+  scheduledEnd,
+  timezone,
+}) {
+  const start = new Date(scheduledStart);
+  const end = new Date(scheduledEnd);
+
+  if (
+    Number.isNaN(start.getTime()) ||
+    Number.isNaN(end.getTime()) ||
+    end.getTime() <= start.getTime()
+  ) {
+    throw new Error(
+      "Confirmed study start and end times are invalid."
+    );
+  }
+
+  const normalizedTimezone =
+    typeof timezone === "string"
+      ? timezone.trim()
+      : "";
+
+  if (!normalizedTimezone) {
+    throw new Error(
+      "Confirmed study timezone is missing."
+    );
+  }
+
+  let dateFormatter;
+  let timeFormatter;
+  let timezoneFormatter;
+
+  try {
+    dateFormatter = new Intl.DateTimeFormat("en-US", {
+      timeZone: normalizedTimezone,
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
+    timeFormatter = new Intl.DateTimeFormat("en-US", {
+      timeZone: normalizedTimezone,
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+    timezoneFormatter = new Intl.DateTimeFormat("en-US", {
+      timeZone: normalizedTimezone,
+      timeZoneName: "short",
+    });
+  } catch {
+    throw new Error(
+      "Confirmed study timezone is invalid."
+    );
+  }
+
+  const durationMinutes = getScheduledDurationMinutes(
+    start,
+    end
+  );
+  const timezoneName =
+    timezoneFormatter
+      .formatToParts(start)
+      .find((part) => part.type === "timeZoneName")
+      ?.value ||
+    normalizedTimezone;
+  const startDate = dateFormatter.format(start);
+  const endDate = dateFormatter.format(end);
+  const startTime = timeFormatter.format(start);
+  const endTime = timeFormatter.format(end);
+
+  return {
+    startDate,
+    endDate,
+    date:
+      startDate === endDate
+        ? startDate
+        : `${startDate} to ${endDate}`,
+    startTime,
+    endTime,
+    durationMinutes,
+    timezone: normalizedTimezone,
+    timezoneLabel: timezoneName,
+    readable:
+      `${startDate}, ${startTime} to ${
+        startDate === endDate ? "" : `${endDate}, `
+      }${endTime} ${timezoneName} (${durationMinutes} minutes)`,
+  };
+}
+
 export function formatZoomUtcStartTime(value) {
   const date = value instanceof Date
     ? value

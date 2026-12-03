@@ -13,6 +13,7 @@ import {
   createCommunityStudyZoomSchedule,
   createCourtStudySchedulingDiagnostic,
   createUtcScheduleWindow,
+  formatConfirmedStudySchedule,
   formatCourtStudySetupFailure,
   getScheduledDurationMinutes,
   resolveCourtStudyScheduleDuration,
@@ -20,6 +21,7 @@ import {
   resolveZoomCreationDisposition,
   runCourtStudySetupStages,
   runZoomCreationWithClaim,
+  resolveConfirmedPresentationTimezone,
   verifyZoomCreatedSchedule,
 } from "../courtStudyScheduling.js";
 
@@ -454,6 +456,406 @@ test("invitation diagnostic failures preserve both continuation and OAuth respon
   }
 });
 
+test("public organizer invitation API returns additive authoritative schedule fields", async () => {
+  const endpointStart = source.indexOf(
+    'app.get(\n  "/api/court-study/public-invitation/:token",'
+  );
+  const endpointEnd = source.indexOf(
+    "\n\n// =====================================================\n// Public: send branded Court Study participant invitations",
+    endpointStart
+  );
+  assert.ok(endpointStart >= 0 && endpointEnd > endpointStart);
+
+  const endpointSource = source.slice(endpointStart, endpointEnd).trim();
+
+  for (const scenario of [
+    {
+      studyFocusType: "RULES_OF_PROCEDURE",
+      start: "2026-12-06T03:00:00Z",
+      end: "2026-12-06T03:40:00Z",
+      timezone: "America/Los_Angeles",
+      duration: 40,
+    },
+    {
+      studyFocusType: "RULES_OF_PROCEDURE",
+      start: "2026-12-06T03:00:00Z",
+      end: "2026-12-06T04:00:00Z",
+      timezone: "America/Los_Angeles",
+      duration: 60,
+    },
+    {
+      studyFocusType: "BOOK_STUDY",
+      start: "2026-12-06T03:00:00Z",
+      end: "2026-12-06T03:45:00Z",
+      timezone: "America/New_York",
+      duration: 45,
+    },
+    {
+      studyFocusType: "RULES_OF_PROCEDURE",
+      start: "2026-12-06T07:50:00Z",
+      end: "2026-12-06T08:30:00Z",
+      timezone: "America/Los_Angeles",
+      duration: 40,
+      crossingMidnight: true,
+    },
+  ]) {
+    const meeting = {
+      publicInvitationToken: "organizer-token",
+      scheduledStart: new Date(scenario.start),
+      scheduledEnd: new Date(scenario.end),
+      timezone: scenario.timezone,
+      zoomJoinUrl: "https://example.test/host-join",
+      zoomRegistrationUrl: null,
+      zoomMeetingId: "zoom-local",
+      title: "Test Study",
+      courtStudyRequest: {
+        id: "test-request",
+        studyFocusType: scenario.studyFocusType,
+        meetingFormat: "COMMUNITY_HOSTED",
+        timezone: scenario.timezone,
+        selectedRulesSections: [],
+        organizerName: "Private Test Organizer",
+        hostGroupName: "Test Community",
+        recording: null,
+      },
+    };
+
+    let handler;
+    runInNewContext(endpointSource, {
+      app: {
+        get: (_route, wrapped) => {
+          handler = wrapped;
+        },
+      },
+      prisma: {
+        courtStudyMeeting: {
+          findUnique: async () => meeting,
+        },
+      },
+      formatConfirmedStudySchedule,
+      resolveConfirmedPresentationTimezone,
+      console,
+      Date,
+      Intl,
+    });
+
+    const response = {
+      statusCode: 200,
+      body: null,
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(body) {
+        this.body = body;
+        return this;
+      },
+    };
+
+    await handler(
+      { params: { token: "organizer-token" } },
+      response
+    );
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(typeof response.body.invitation.scheduledStart, "string");
+    assert.equal(typeof response.body.invitation.readableSessionTime, "string");
+    assert.equal(
+      response.body.invitation.sessionDurationMinutes,
+      scenario.duration
+    );
+    assert.equal(
+      response.body.invitation.sessionTimezone,
+      scenario.timezone
+    );
+    const expectedSchedule =
+      formatConfirmedStudySchedule({
+        scheduledStart: scenario.start,
+        scheduledEnd: scenario.end,
+        timezone: scenario.timezone,
+      });
+    assert.equal(
+      response.body.invitation.sessionStartTime,
+      expectedSchedule.startTime
+    );
+    assert.equal(
+      response.body.invitation.sessionEndTime,
+      expectedSchedule.endTime
+    );
+    assert.equal(
+      response.body.invitation.sessionDate,
+      expectedSchedule.startDate
+    );
+    assert.equal(
+      response.body.invitation.sessionEndDate,
+      expectedSchedule.endDate
+    );
+    assert.equal(
+      response.body.invitation.sessionTimezoneLabel,
+      expectedSchedule.timezoneLabel
+    );
+  }
+});
+
+test("public organizer invitation API preserves token rejection and closing-window behavior", async () => {
+  const endpointStart = source.indexOf(
+    'app.get(\n  "/api/court-study/public-invitation/:token",'
+  );
+  const endpointEnd = source.indexOf(
+    "\n\n// =====================================================\n// Public: send branded Court Study participant invitations",
+    endpointStart
+  );
+  assert.ok(endpointStart >= 0 && endpointEnd > endpointStart);
+  const endpointSource = source.slice(endpointStart, endpointEnd);
+
+  let handler;
+  runInNewContext(endpointSource, {
+    app: {
+      get: (_route, wrapped) => {
+        handler = wrapped;
+      },
+    },
+    prisma: {
+      courtStudyMeeting: {
+        findUnique: async () => null,
+      },
+    },
+    formatConfirmedStudySchedule,
+    resolveConfirmedPresentationTimezone,
+    console,
+    Date,
+    Intl,
+  });
+
+  const response = {
+    statusCode: 200,
+    body: null,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    },
+  };
+
+  await handler(
+    { params: { token: "invalid-token" } },
+    response
+  );
+  assert.equal(response.statusCode, 404);
+  assert.equal(response.body.success, false);
+  assert.equal(
+    response.body.error,
+    "Court Study invitation not found"
+  );
+  assert.match(
+    endpointSource,
+    /scheduledStart\.getTime\(\) - 15 \* 60 \* 1000/
+  );
+  assert.match(
+    endpointSource,
+    /nowMs >= joinWindowOpensAt\.getTime\(\)/
+  );
+  assert.match(
+    endpointSource,
+    /nowMs < scheduledEndMs/
+  );
+});
+
+test("public organizer invitation API represents missing and invalid schedule presentation safely", async () => {
+  for (const timezone of [null, "Invalid/Zone"]) {
+    const meeting = {
+      publicInvitationToken: "organizer-token",
+      scheduledStart: new Date("2026-12-06T03:00:00Z"),
+      scheduledEnd: new Date("2026-12-06T03:40:00Z"),
+      timezone,
+      zoomJoinUrl: "https://example.test/host-join",
+      zoomRegistrationUrl: null,
+      title: "Test Study",
+      courtStudyRequest: {
+        id: "test-request",
+        studyFocusType: "RULES_OF_PROCEDURE",
+        meetingFormat: "COMMUNITY_HOSTED",
+        timezone: null,
+        selectedRulesSections: [],
+        organizerName: "Private Test Organizer",
+        hostGroupName: "Test Community",
+        recording: null,
+      },
+    };
+
+    const endpointStart = source.indexOf(
+      'app.get(\n  "/api/court-study/public-invitation/:token",'
+    );
+    const endpointEnd = source.indexOf(
+      "\n\n// =====================================================\n// Public: send branded Court Study participant invitations",
+      endpointStart
+    );
+    let handler;
+    runInNewContext(
+      source.slice(endpointStart, endpointEnd).trim(),
+      {
+        app: {
+          get: (_route, wrapped) => {
+            handler = wrapped;
+          },
+        },
+        prisma: {
+          courtStudyMeeting: {
+            findUnique: async () => meeting,
+          },
+        },
+        formatConfirmedStudySchedule,
+        resolveConfirmedPresentationTimezone,
+        console,
+        Date,
+        Intl,
+      }
+    );
+
+    const response = {
+      statusCode: 200,
+      body: null,
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(body) {
+        this.body = body;
+        return this;
+      },
+    };
+
+    await handler(
+      { params: { token: "organizer-token" } },
+      response
+    );
+    assert.equal(response.statusCode, 200);
+    assert.equal(
+      response.body.invitation.readableSessionTime,
+      "Confirmed local session details unavailable"
+    );
+    assert.equal(response.body.invitation.sessionDate, null);
+    assert.equal(response.body.invitation.sessionStartTime, null);
+    assert.equal(response.body.invitation.sessionEndDate, null);
+    assert.equal(response.body.invitation.sessionEndTime, null);
+    assert.equal(response.body.invitation.sessionDurationMinutes, null);
+    assert.equal(response.body.invitation.sessionTimezone, null);
+  }
+});
+
+test("confirmed presentation rejects missing and invalid timezone without a Pacific fallback", () => {
+  assert.throws(
+    () => resolveConfirmedPresentationTimezone({
+      meetingTimezone: null,
+      requestTimezone: null,
+    }),
+    /timezone is missing/
+  );
+  assert.throws(
+    () => resolveConfirmedPresentationTimezone({
+      meetingTimezone: "Invalid/Zone",
+      requestTimezone: "America/Los_Angeles",
+    }),
+    /timezone is invalid/
+  );
+  assert.equal(
+    resolveConfirmedPresentationTimezone({
+      meetingTimezone: "America/New_York",
+      requestTimezone: "America/Los_Angeles",
+    }),
+    "America/New_York"
+  );
+  assert.equal(
+    resolveConfirmedPresentationTimezone({
+      meetingTimezone: null,
+      requestTimezone: "Europe/London",
+    }),
+    "Europe/London"
+  );
+});
+
+test("confirmed schedule formatting uses saved local start, end, timezone and duration", () => {
+  const schedule = formatConfirmedStudySchedule({
+    scheduledStart: "2026-12-05T03:00:00Z",
+    scheduledEnd: "2026-12-05T03:40:00Z",
+    timezone: "America/Los_Angeles",
+  });
+  assert.equal(schedule.startTime, "7:00 PM");
+  assert.equal(schedule.endTime, "7:40 PM");
+  assert.equal(schedule.durationMinutes, 40);
+  assert.equal(schedule.timezone, "America/Los_Angeles");
+  assert.match(schedule.readable, /7:00 PM/);
+  assert.match(schedule.readable, /7:40 PM/);
+  assert.match(schedule.readable, /40 minutes/);
+
+  const crossingMidnight = formatConfirmedStudySchedule({
+    scheduledStart: "2026-12-06T07:50:00Z",
+    scheduledEnd: "2026-12-06T08:30:00Z",
+    timezone: "America/Los_Angeles",
+  });
+  assert.match(crossingMidnight.date, /to/);
+  assert.match(crossingMidnight.readable, /11:50 PM/);
+  assert.match(crossingMidnight.readable, /12:30 AM/);
+
+  assert.throws(
+    () => formatConfirmedStudySchedule({
+      scheduledStart: "2026-12-06T07:50:00Z",
+      scheduledEnd: "2026-12-06T07:40:00Z",
+      timezone: "America/Los_Angeles",
+    }),
+    /invalid/
+  );
+});
+
+test("Package A source keeps the professional renderer shared and updates organizer communications", () => {
+  assert.ok(
+    source.indexOf("function renderProfessionalStudyConfirmation(") >= 0,
+    "Shared professional confirmation renderer is missing"
+  );
+  assert.ok(
+    source.indexOf("renderProfessionalStudyConfirmation({", source.indexOf("const continuationMeeting")) > source.indexOf("const continuationMeeting"),
+    "Duration continuation should use the shared professional renderer"
+  );
+  assert.doesNotMatch(
+    source.slice(
+      source.indexOf("function renderProfessionalStudyConfirmation("),
+      source.indexOf("// ========================================================\n// COURT STUDY ZOOM CONNECT")
+    ),
+    /America\/Los_Angeles/
+  );
+  assert.match(
+    source.slice(
+      source.indexOf("function renderProfessionalStudyConfirmation("),
+      source.indexOf("// ========================================================\n// COURT STUDY ZOOM CONNECT")
+    ),
+    /Confirmed local schedule unavailable/
+  );
+
+  assert.ok(
+    source.indexOf("INVITE COURT STUDY PARTICIPANTS") >= 0,
+    "Court Study organizer invitation action is missing"
+  );
+  assert.ok(
+    source.indexOf("INVITE BOOK STUDY PARTICIPANTS") >= 0,
+    "Book Study organizer invitation action is missing"
+  );
+  assert.ok(
+    source.indexOf("Private organizer meeting access") >= 0,
+    "Private organizer meeting access is missing"
+  );
+  assert.ok(
+    source.indexOf("Study Request Reference") >= 0,
+    "Approval email request reference is missing"
+  );
+  assert.ok(
+    source.indexOf("If you are already signed in to Zoom") >= 0,
+    "Approval email signed-in guidance is missing"
+  );
+});
+
 test("invalid non-community meeting duration retains baseline HTTP 500 behavior", async () => {
   const h = harness({ meetingFormat: "COURT_HOSTED" });
   h.meeting.scheduledEnd = new Date("2026-12-05T03:00:30Z");
@@ -546,6 +948,8 @@ test("automatic and admin paths generate both study invitations without Zoom reg
         {
           prisma,
           getScheduledDurationMinutes,
+          formatConfirmedStudySchedule,
+          resolveConfirmedPresentationTimezone,
           resolveCourtStudyInvitationToken,
           convert: (text) => text,
           safeEmailHtml: (text) => text,
@@ -591,8 +995,25 @@ test("automatic and admin paths generate both study invitations without Zoom reg
       }
       assert.equal(sent.length, 1, `${studyFocusType} ${path}`);
       assert.match(sent[0][1], studyFocusType === "BOOK_STUDY" ? /Book Study Session Ready/ : /Court Study Session Ready/);
-      assert.match(sent[0][2], /December 5, 2026 at 7:00 PM Pacific Time \(40 minutes\)/);
+      assert.match(sent[0][2], /December 5, 2026.*7:00 PM.*7:40 PM.*40 minutes.*America\/Los_Angeles/);
       assert.match(sent[0][2], /https:\/\/example\.test\/join/);
+      if (studyFocusType === "RULES_OF_PROCEDURE") {
+        assert.doesNotMatch(
+          sent[0][3],
+          /Watch (?:Selected )?Court Study Video|Watch the Selected Court Study Video/i
+        );
+        assert.match(
+          source,
+          /participantVideoUrlPlaceholder/
+        );
+        assert.match(
+          source,
+          /Watch Court Study Video/
+        );
+      } else {
+        assert.match(sent[0][2], /Read Full Excerpt:/);
+        assert.match(sent[0][3], /Read Full Excerpt/);
+      }
       assert.equal(request.status, "SESSION_READY");
       assert.equal(meeting.invitationSendCount, 1);
     }
