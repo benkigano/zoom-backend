@@ -808,6 +808,18 @@ app.use((req, res, next) => {
   next();
 });
 
+function isStructuredBookExcerptPath(path) {
+  return /^\/api\/book-study\/(?:participant-)?excerpt(?:\/|$)/i.test(path);
+}
+
+app.use((req, res, next) => {
+  if (isStructuredBookExcerptPath(req.path)) {
+    res.set("Cache-Control", "no-store");
+    res.set("Referrer-Policy", "no-referrer");
+  }
+  next();
+});
+
 app.use((req, res, next) => {
   if (req.path.replace(/\/+$/, "") === MEMBER_PORTAL_PATH) {
     res.setHeader("Cache-Control", "no-store");
@@ -9272,7 +9284,13 @@ app.post(
 );
 
 app.use((req, res, next) => {
-  console.log("➡️", req.method, req.originalUrl);
+  console.log(
+    "➡️",
+    req.method,
+    isStructuredBookExcerptPath(req.path)
+      ? "/api/book-study/[excerpt]"
+      : req.originalUrl
+  );
   next();
 });
 
@@ -19248,6 +19266,39 @@ const interviewTitle = isRulesStudy
   }
 );
 
+function getBookStudyExcerptContent(courtStudyRequest) {
+  const excerptText = convert(
+    String(courtStudyRequest.bookExcerptHtml || ""),
+    {
+      wordwrap: false,
+      selectors: [
+        {
+          selector: "p",
+          options: {
+            leadingLineBreaks: 0,
+            trailingLineBreaks: 2,
+          },
+        },
+      ],
+    }
+  ).trim();
+
+  const materialTitle = [
+    "Emet the Amicus",
+    courtStudyRequest.bookPartNumber
+      ? `Part ${courtStudyRequest.bookPartNumber}`
+      : null,
+    courtStudyRequest.bookPartTitle || null,
+    courtStudyRequest.bookChapterNumber
+      ? `Chapter ${courtStudyRequest.bookChapterNumber}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" — ");
+
+  return { materialTitle, excerptText };
+}
+
 function renderBookStudyExcerptHtml(materialTitle, bookExcerptText) {
  return `<!doctype html> 
 <html lang="en">
@@ -19413,40 +19464,14 @@ app.get(
         );
       }
 
-     const bookExcerptText = convert(
-  String(courtStudyRequest.bookExcerptHtml || ""),
-  {
-    wordwrap: false,
-    selectors: [
-      {
-        selector: "p",
-        options: {
-          leadingLineBreaks: 0,
-          trailingLineBreaks: 2,
-        },
-      },
-    ],
-  }
-).trim(); 
+      const { materialTitle, excerptText: bookExcerptText } =
+        getBookStudyExcerptContent(courtStudyRequest);
 
       if (!bookExcerptText) {
         return res.status(404).send(
           "The selected Book Study excerpt is unavailable."
         );
       }
-
-      const materialTitle = [
-        "Emet the Amicus",
-        courtStudyRequest.bookPartNumber
-          ? `Part ${courtStudyRequest.bookPartNumber}`
-          : null,
-        courtStudyRequest.bookPartTitle || null,
-        courtStudyRequest.bookChapterNumber
-          ? `Chapter ${courtStudyRequest.bookChapterNumber}`
-          : null,
-      ]
-        .filter(Boolean)
-        .join(" — ");
 
     return res
   .status(200)
@@ -19541,40 +19566,14 @@ app.get(
         );
       }
 
-      const bookExcerptText = convert(
-  String(courtStudyRequest.bookExcerptHtml || ""),
-  {
-    wordwrap: false,
-    selectors: [
-      {
-        selector: "p",
-        options: {
-          leadingLineBreaks: 0,
-          trailingLineBreaks: 2,
-        },
-      },
-    ],
-  }
-).trim();
+      const { materialTitle, excerptText: bookExcerptText } =
+        getBookStudyExcerptContent(courtStudyRequest);
 
       if (!bookExcerptText) {
         return res.status(404).send(
           "The selected Book Study excerpt is unavailable."
         );
       }
-
-      const materialTitle = [
-        "Emet the Amicus",
-        courtStudyRequest.bookPartNumber
-          ? `Part ${courtStudyRequest.bookPartNumber}`
-          : null,
-        courtStudyRequest.bookPartTitle || null,
-        courtStudyRequest.bookChapterNumber
-          ? `Chapter ${courtStudyRequest.bookChapterNumber}`
-          : null,
-      ]
-        .filter(Boolean)
-        .join(" — ");
 
       return res
         .status(200)
@@ -19597,6 +19596,115 @@ app.get(
     }
   }
 );
+
+function sendStructuredBookStudyExcerpt(res, courtStudyRequest) {
+  if (
+    !courtStudyRequest ||
+    String(courtStudyRequest.studyFocusType || "").trim().toUpperCase() !==
+      "BOOK_STUDY" ||
+    ["CANCELLED", "DECLINED"].includes(
+      String(courtStudyRequest.status || "").trim().toUpperCase()
+    )
+  ) {
+    return res.status(404).json({ error: "Book Study excerpt not found." });
+  }
+
+  const { materialTitle, excerptText } =
+    getBookStudyExcerptContent(courtStudyRequest);
+
+  if (!excerptText) {
+    return res.status(404).json({ error: "Book Study excerpt not found." });
+  }
+
+  return res.status(200).json({ materialTitle, excerptText });
+}
+
+app.get(
+  "/api/book-study/excerpt/:token",
+  async (req, res) => {
+    try {
+      const token = String(req.params.token || "").trim();
+      if (!token) {
+        return res.status(404).json({ error: "Book Study excerpt not found." });
+      }
+
+      const meeting = await prisma.courtStudyMeeting.findUnique({
+        where: { publicInvitationToken: token },
+        include: { courtStudyRequest: true },
+      });
+
+      if (meeting) {
+        const participantWithSameToken = await prisma.courtStudyParticipant.findUnique({
+          where: { invitationToken: token },
+          select: { id: true },
+        });
+        if (participantWithSameToken) {
+          return res.status(404).json({ error: "Book Study excerpt not found." });
+        }
+      }
+
+      return sendStructuredBookStudyExcerpt(res, meeting?.courtStudyRequest);
+    } catch (error) {
+      console.error("Structured Book Study organizer excerpt retrieval failed");
+      return res.status(500).json({ error: "Unable to load Book Study excerpt." });
+    }
+  }
+);
+
+app.get(
+  "/api/book-study/participant-excerpt/:participantToken",
+  async (req, res) => {
+    try {
+      const participantToken = String(req.params.participantToken || "").trim();
+      if (!/^[a-f0-9]{64}$/i.test(participantToken)) {
+        return res.status(404).json({ error: "Book Study excerpt not found." });
+      }
+
+      const participant = await prisma.courtStudyParticipant.findUnique({
+        where: { invitationToken: participantToken },
+        include: {
+          courtStudyMeeting: {
+            include: { courtStudyRequest: true },
+          },
+        },
+      });
+
+      if (!participant || !["INVITED", "REGISTERED"].includes(participant.status)) {
+        return res.status(404).json({ error: "Book Study excerpt not found." });
+      }
+
+      const meetingWithSameToken = await prisma.courtStudyMeeting.findUnique({
+        where: { publicInvitationToken: participantToken },
+        select: { id: true },
+      });
+      if (meetingWithSameToken) {
+        return res.status(404).json({ error: "Book Study excerpt not found." });
+      }
+
+      return sendStructuredBookStudyExcerpt(
+        res,
+        participant.courtStudyMeeting?.courtStudyRequest
+      );
+    } catch (error) {
+      console.error("Structured Book Study participant excerpt retrieval failed");
+      return res.status(500).json({ error: "Unable to load Book Study excerpt." });
+    }
+  }
+);
+
+app.use((error, req, res, next) => {
+  if (
+    isStructuredBookExcerptPath(req.path) &&
+    error instanceof URIError &&
+    error.status === 400
+  ) {
+    console.error("Invalid Book Study excerpt token encoding");
+    res.set("Cache-Control", "no-store");
+    res.set("Referrer-Policy", "no-referrer");
+    return res.status(400).json({ error: "Invalid Book Study excerpt token." });
+  }
+  return next(error);
+});
 
 // =====================================================
 // Public: get Court Study participant invitation by token
