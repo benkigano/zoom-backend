@@ -18201,6 +18201,7 @@ async function createCourtStudyZoomInternal({
 }) {
   let claimedMeetingId = null;
   let zoomRequestDispatched = false;
+  let zoomApprovalType = 0;
 
   try {
     requestId = String(requestId || "").trim();
@@ -18575,6 +18576,10 @@ async function createCourtStudyZoomInternal({
         error.statusCode = 409;
         throw error;
       }
+
+      if (zoomAccountType === "PAID") {
+        zoomApprovalType = 2;
+      }
     }
 
     const zoomTimeZone =
@@ -18602,7 +18607,7 @@ async function createCourtStudyZoomInternal({
       settings: {
         join_before_host: false,
         waiting_room: true,
-        approval_type: 0,
+        approval_type: zoomApprovalType,
         meeting_authentication: false,
         mute_upon_entry: true,
         participant_video: true,
