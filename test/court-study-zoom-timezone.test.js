@@ -38,6 +38,18 @@ const loggerStart = source.indexOf("function logCourtStudySchedulingDiagnostic("
 const loggerEnd = source.indexOf("\n\napp.disable(", loggerStart);
 assert.ok(loggerStart >= 0 && loggerEnd > loggerStart, "Could not isolate the diagnostic logger");
 const loggerSource = source.slice(loggerStart, loggerEnd).trim();
+const registrationStart = source.indexOf(
+  'app.post(\n  "/api/court-study/participant-registration/:token",'
+);
+const registrationEnd = source.indexOf(
+  "\n\n// =====================================================\n// Public: load Court Study post-session reflection",
+  registrationStart
+);
+assert.ok(
+  registrationStart >= 0 && registrationEnd > registrationStart,
+  "Could not isolate the participant registration endpoint"
+);
+const registrationSource = source.slice(registrationStart, registrationEnd).trim();
 
 function createTestLogger(failure, diagnostics, warnings) {
   const testConsole = {
@@ -82,6 +94,7 @@ function harness({
   httpStatus = 201,
   diagnosticFailure = null,
   meetingFormat = "COMMUNITY_HOSTED",
+  s2sAccessToken = null,
 } = {}) {
   const meeting = {
     id: "local-meeting",
@@ -140,7 +153,8 @@ function harness({
     normalizeZoomIdentityEmail,
     classifyZoomAccountType,
     getCourtStudyHostZoomAccessToken: async () => "private-access-token",
-    getS2SAccessToken: async () => assert.fail("Unexpected S2S request"),
+    getS2SAccessToken: async () =>
+      s2sAccessToken || assert.fail("Unexpected S2S request"),
     logCourtStudySchedulingDiagnostic: logger.log,
     console: logger.console,
     fetch: async (url, options) => {
@@ -186,10 +200,74 @@ function harness({
   };
 }
 
-test("shared creation sends organizer-local payload for Basic Book Study and paid Court Study", async () => {
+async function submitParticipantRegistration({
+  invitationToken = "participant-token",
+  participant = {},
+  body = { firstName: "Ada", lastName: "Lovelace" },
+}) {
+  const record = {
+    id: "participant-id",
+    email: "participant@example.test",
+    firstName: null,
+    lastName: null,
+    status: "INVITED",
+    registeredAt: null,
+    preSurveyScore: null,
+    preSurveyStatement: null,
+    preSurveySubmittedAt: null,
+    courtStudyMeeting: {
+      zoomRegistrationUrl: null,
+      publicInvitationToken: "organizer-token",
+    },
+    ...participant,
+  };
+  let handler;
+  const prisma = {
+    courtStudyParticipant: {
+      findUnique: async ({ where }) =>
+        where.invitationToken === invitationToken ? record : null,
+      update: async ({ where, data }) => {
+        assert.equal(where.id, record.id);
+        Object.assign(record, data);
+        return record;
+      },
+    },
+  };
+  runInNewContext(registrationSource, {
+    app: {
+      post: (_route, routeHandler) => {
+        handler = routeHandler;
+      },
+    },
+    prisma,
+    console,
+  });
+  const response = {
+    statusCode: 200,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(value) {
+      this.body = value;
+      return this;
+    },
+  };
+  await handler(
+    { params: { token: invitationToken }, body },
+    response
+  );
+  return { response, record };
+}
+
+test("shared creation preserves timezone and duration while selecting approval by verified account type", async () => {
   for (const [studyFocusType, accountType, duration] of [
     ["BOOK_STUDY", 1, 40],
+    ["BOOK_STUDY", 2, 60],
+    ["RULES_OF_PROCEDURE", 1, 40],
     ["RULES_OF_PROCEDURE", 2, 60],
+    ["INTERVIEW_RECORDING", 1, 40],
+    ["INTERVIEW_RECORDING", 2, 60],
   ]) {
     const request = {
       meetingFormat: "COMMUNITY_HOSTED",
@@ -214,10 +292,102 @@ test("shared creation sends organizer-local payload for Basic Book Study and pai
     assert.equal(h.payloads[0].start_time, "2026-12-04T19:00:00");
     assert.equal(h.payloads[0].timezone, "America/Los_Angeles");
     assert.equal(h.payloads[0].duration, duration);
+    assert.equal(
+      h.payloads[0].settings.approval_type,
+      accountType === 2 ? 2 : 0
+    );
     assert.equal(h.meeting.scheduledStart.toISOString(), window.scheduledStart);
     assert.equal(h.meeting.scheduledEnd.toISOString(), window.scheduledEnd);
     assert.equal(h.meeting.timezone, "America/Los_Angeles");
     assert.equal(h.invitationCalls, 1);
+  }
+});
+
+test("unknown community Zoom account types are rejected before meeting creation", async () => {
+  const h = harness({ accountType: 3 });
+  const result = await h.createZoom();
+  assert.equal(result.statusCode, 409);
+  assert.match(result.responseBody.error, /account type is unknown/i);
+  assert.equal(result.responseBody.noMeetingCreated, true);
+  assert.equal(h.meeting.status, "SCHEDULED");
+  assert.equal(h.payloads.length, 0);
+});
+
+test("non-community meeting formats retain the existing approval configuration", async () => {
+  const h = harness({
+    meetingFormat: "COURT_HOSTED",
+    s2sAccessToken: "private-s2s-access-token",
+  });
+  const result = await h.createZoom();
+  assert.equal(result.statusCode, 201);
+  assert.equal(h.payloads.length, 1);
+  assert.equal(h.payloads[0].settings.approval_type, 0);
+});
+
+test("existing Zoom meetings are reused without applying new creation settings", async () => {
+  const h = harness({ accountType: 2 });
+  h.meeting.zoomMeetingId = "existing-zoom-meeting";
+  h.meeting.zoomJoinUrl = "https://zoom.us/j/existing";
+  const result = await h.createZoom();
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.responseBody.idempotent, true);
+  assert.equal(h.payloads.length, 0);
+});
+
+test("Zoom registration URLs are persisted and participant navigation retains both paths", async () => {
+  const registrationUrl = "https://zoom.us/meeting/register/paid";
+  const h = harness({
+    accountType: 2,
+    studyFocusType: "BOOK_STUDY",
+    duration: 60,
+    returned: {
+      start_time: "2026-12-05T03:00:00Z",
+      duration: 60,
+      registration_url: registrationUrl,
+    },
+  });
+  const result = await h.createZoom();
+  assert.equal(result.statusCode, 201);
+  assert.equal(h.meeting.zoomRegistrationUrl, registrationUrl);
+  assert.equal(result.responseBody.zoom.registrationUrl, registrationUrl);
+
+  for (const [studyFocusType, zoomRegistrationUrl, expectedStep, expectedUrl] of [
+    [
+      "BOOK_STUDY",
+      registrationUrl,
+      "ZOOM_REGISTRATION",
+      registrationUrl,
+    ],
+    [
+      "RULES_OF_PROCEDURE",
+      null,
+      "COURT_WAITING_ROOM",
+      "https://courtofcompassion.com/court-study/waiting?token=organizer-token",
+    ],
+  ]) {
+    const { response, record } = await submitParticipantRegistration({
+      participant: {
+        courtStudyMeeting: {
+          zoomRegistrationUrl,
+          publicInvitationToken: "organizer-token",
+          studyFocusType,
+        },
+        preSurveyScore: 7,
+        preSurveyStatement: "Previously saved reflection",
+      },
+      body: {
+        firstName: "Ada",
+        lastName: "Lovelace",
+        preSurveyScore: "",
+        preSurveyStatement: "",
+      },
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body.nextStep, expectedStep);
+    assert.equal(response.body.nextUrl, expectedUrl);
+    assert.equal(response.body.participant.status, "REGISTERED");
+    assert.equal(record.preSurveyScore, 7);
+    assert.equal(record.preSurveyStatement, "Previously saved reflection");
   }
 });
 
