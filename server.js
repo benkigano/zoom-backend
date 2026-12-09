@@ -3754,6 +3754,7 @@ if (reauthOnly) {
 }
     
 let callbackCourtStudyRequest = null;
+let professionalConfirmationMeeting = null;
 let callbackDurationMinutes = null;
 let callbackZoomDurationDecision = null;
 let durationAuthorizationToken = null;
@@ -4653,7 +4654,6 @@ if (basicDurationChoiceRequired) {
 // COMMUNITY-HOSTED COURT STUDY:
 // automatically schedule and create Zoom after OAuth success
 // ==========================================================
-let professionalConfirmationMeeting = null;
 if (
   courtStudyRequest.meetingFormat === "COMMUNITY_HOSTED" &&
   requestId
@@ -4783,7 +4783,7 @@ if (
      renderProfessionalStudyConfirmation({
        studyName: connectedStudyName,
        meeting: professionalConfirmationMeeting,
-       request: courtStudyRequest,
+       request: callbackCourtStudyRequest,
        organizerEmail: connectedZoomEmail,
        invitationDelivered:
          connectedStudySetupCompleted === true,
@@ -4793,6 +4793,7 @@ if (
     
   } catch (error) {
     if (
+      !connectedStudySetupCompleted &&
       error?.code ===
       "STALE_COURT_STUDY_ZOOM_CALLBACK"
     ) {
@@ -4811,7 +4812,9 @@ if (
       .status(500)
       .type("text/plain")
       .send(
-        callbackStage === "scheduling"
+        connectedStudySetupCompleted
+          ? "Study setup was completed, but the confirmation page could not be displayed. Do not restart authorization or create another meeting; check the Session Ready email or contact Court staff to verify the existing setup."
+          : callbackStage === "scheduling"
           ? "Study scheduling could not be completed. This attempt did not proceed to Zoom creation. Do not retry; contact Court staff using your study approval information."
           : ["zoom_creation", "invitation_delivery"].includes(
               callbackStage
