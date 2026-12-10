@@ -27,6 +27,52 @@ export function resolveCourtStudyScheduleDuration(
   return normalizedOverride;
 }
 
+export function buildNativeOrganizerStartUrl(
+  zoomMeetingId,
+  zoomJoinUrl
+) {
+  const meetingId = String(zoomMeetingId || "").trim();
+
+  if (!/^\d{9,11}$/.test(meetingId)) {
+    return "";
+  }
+
+  let parsedJoinUrl;
+  try {
+    parsedJoinUrl = new URL(String(zoomJoinUrl || ""));
+  } catch {
+    return "";
+  }
+
+  const hostname = parsedJoinUrl.hostname.toLowerCase();
+  const zoomSubdomain = hostname.endsWith(".zoom.us")
+    ? hostname.slice(0, -".zoom.us".length)
+    : "";
+  const hasValidZoomSubdomain =
+    zoomSubdomain &&
+    hostname.length <= 253 &&
+    zoomSubdomain.split(".").every((label) =>
+      label.length <= 63 &&
+      /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+    );
+  const meetingPathMatch =
+    parsedJoinUrl.pathname.match(/^\/j\/(\d{9,11})\/?$/);
+
+  if (
+    parsedJoinUrl.protocol !== "https:" ||
+    parsedJoinUrl.username ||
+    parsedJoinUrl.password ||
+    parsedJoinUrl.port ||
+    (hostname !== "zoom.us" && !hasValidZoomSubdomain) ||
+    !meetingPathMatch ||
+    meetingPathMatch[1] !== meetingId
+  ) {
+    return "";
+  }
+
+  return new URL(`/s/${meetingId}`, parsedJoinUrl.origin).toString();
+}
+
 export function createUtcScheduleWindow(
   preferredStart,
   durationMinutes

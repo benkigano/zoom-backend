@@ -57,6 +57,7 @@ import {
   releaseCourtStudyRequestForActiveSubscriber,
 } from "./membership/courtStudyContinuation.js";
 import {
+  buildNativeOrganizerStartUrl,
   createCourtStudyMeetingWithClaim,
   createCourtStudySchedulingDiagnostic,
   createCommunityStudyZoomSchedule,
@@ -23014,6 +23015,51 @@ const hostLabel = "Host Group or Community";
 const hostDisplayName = isCommunityHosted
   ? hostGroupName
   : churchName;
+
+const studyTypeLabel = isBookStudy
+  ? "Book Study"
+  : "Court Study";
+
+const organizerStartUrl = isCommunityHosted
+  ? buildNativeOrganizerStartUrl(
+      meeting.zoomMeetingId,
+      joinUrl
+    )
+  : joinUrl;
+
+const organizerRecoveryGuidance =
+  "The organizer start link could not be verified. Sign in to the same Zoom account you connected when scheduling. If you need help starting the session, contact Court of Compassion support. Your meeting remains scheduled; do not create another meeting or repeat Zoom authorization.";
+
+if (isCommunityHosted && !organizerStartUrl) {
+  console.warn("Organizer Zoom start link could not be verified", {
+    requestId,
+    code: "INVALID_ORGANIZER_ZOOM_START_LINK",
+  });
+}
+
+const organizerAccessPlainTextLines = isCommunityHosted
+  ? organizerStartUrl
+    ? [
+        "PRIVATE ORGANIZER MEETING ACCESS",
+        `When you are ready to begin your session, click the button below. Use the same Zoom account you connected when scheduling this ${studyTypeLabel}.`,
+        `Start My ${studyTypeLabel}:`,
+        organizerStartUrl,
+        "This link is for the organizer only. Please use the participant invitation above to invite others.",
+        "",
+      ]
+    : [
+        "PRIVATE ORGANIZER MEETING ACCESS",
+        organizerRecoveryGuidance,
+        "",
+      ]
+  : joinUrl
+    ? [
+        "PRIVATE ORGANIZER ZOOM ACCESS",
+        joinUrl,
+        "Use this link only to join the scheduled session as the organizer, not to distribute invitations.",
+        "",
+      ]
+    : [];
       
       const plainTextBody = isRulesStudy
   ? [
@@ -23030,14 +23076,7 @@ const hostDisplayName = isCommunityHosted
       participantInviteComposerUrl,
       "Use this private organizer action to review the participant invitation and send it through Court-managed registration.",
       "",
-      ...(joinUrl
-        ? [
-            "PRIVATE ORGANIZER ZOOM ACCESS",
-            joinUrl,
-            "Use this link only to join the scheduled session as the organizer, not to distribute invitations.",
-            "",
-          ]
-        : []),
+      ...organizerAccessPlainTextLines,
       "",
       "READY-MADE PARTICIPANT INVITATION",
       "---------------------------------",
@@ -23071,14 +23110,7 @@ bookExcerptUrl,
       participantInviteComposerUrl,
       "Use this private organizer action to review the participant invitation and send it through Court-managed registration.",
       "",
-      ...(joinUrl
-        ? [
-            "PRIVATE ORGANIZER ZOOM ACCESS",
-            joinUrl,
-            "Use this link only to join the scheduled session as the organizer, not to distribute invitations.",
-            "",
-          ]
-        : []),
+      ...organizerAccessPlainTextLines,
       "",
       "READY-MADE PARTICIPANT INVITATION",
       "---------------------------------",
@@ -23109,14 +23141,7 @@ bookExcerptUrl,
       participantInviteComposerUrl,
       "Use this private organizer action to review the participant invitation and send it through Court-managed registration.",
       "",
-      ...(joinUrl
-        ? [
-            "PRIVATE ORGANIZER ZOOM ACCESS",
-            joinUrl,
-            "Use this link only to join the scheduled session as the organizer, not to distribute invitations.",
-            "",
-          ]
-        : []),
+      ...organizerAccessPlainTextLines,
       "READY-MADE PARTICIPANT INVITATION",
       "-----------------------------------",
       "",
@@ -23130,7 +23155,7 @@ bookExcerptUrl,
         const safeParticipantZoomUrl =
   safeEmailWebUrl(participantZoomUrl);
         const safeOrganizerJoinUrl =
-          safeEmailWebUrl(joinUrl);
+          safeEmailWebUrl(organizerStartUrl);
 
       const memberEmailSubject = isBookStudy
   ? `Invitation: Book Study — ${interviewTitle}`
@@ -23426,8 +23451,35 @@ const safeMemberMailtoUrl =
   `
   : ""}
 
-                        ${joinUrl
-  ? `
+                        ${isCommunityHosted
+  ? organizerStartUrl
+    ? `
+    <div style="margin:18px 0 12px 0;padding:13px 14px;background:#f3f6fa;border-left:4px solid #0b2a68;">
+      <strong style="color:#0b2a68;">Private organizer meeting access</strong>
+      <p style="margin:8px 0 10px 0;">
+        When you are ready to begin your session, click the button below. Use the same Zoom account you connected when scheduling this ${studyTypeLabel}.
+      </p>
+      <a
+        href="${safeOrganizerJoinUrl}"
+        target="_blank"
+        rel="noopener noreferrer"
+        style="display:inline-block;padding:10px 16px;background:#0b2a68;color:#ffffff;text-decoration:none;border:1px solid #0b2a68;border-radius:4px;font-weight:bold;"
+      >
+        Start My ${studyTypeLabel}
+      </a>
+      <p style="margin:10px 0 0 0;">
+        This link is for the organizer only. Please use the participant invitation above to invite others.
+      </p>
+    </div>
+  `
+    : `
+    <div style="margin:18px 0 12px 0;padding:13px 14px;background:#f3f6fa;border-left:4px solid #0b2a68;">
+      <strong style="color:#0b2a68;">Private organizer meeting access</strong>
+      <p style="margin:8px 0 10px 0;">${organizerRecoveryGuidance}</p>
+    </div>
+  `
+  : joinUrl
+    ? `
     <div style="margin:18px 0 12px 0;padding:13px 14px;background:#f3f6fa;border-left:4px solid #0b2a68;">
       <strong style="color:#0b2a68;">Private organizer meeting access</strong>
       <p style="margin:8px 0 10px 0;">
@@ -23443,7 +23495,7 @@ const safeMemberMailtoUrl =
       </a>
     </div>
   `
-  : ""}
+    : ""}
 
                         
 

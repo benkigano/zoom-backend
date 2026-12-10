@@ -10,6 +10,7 @@ import {
   resolveCommunityHostedZoomDurationDecision,
 } from "../courtStudyDuration.js";
 import {
+  buildNativeOrganizerStartUrl,
   createCommunityStudyZoomSchedule,
   createCourtStudySchedulingDiagnostic,
   createUtcScheduleWindow,
@@ -24,6 +25,69 @@ import {
   resolveConfirmedPresentationTimezone,
   verifyZoomCreatedSchedule,
 } from "../courtStudyScheduling.js";
+
+test("native organizer start URL builder accepts verified Zoom meeting URLs", () => {
+  for (const [joinUrl, expected] of [
+    [
+      "https://zoom.us/j/987654321?pwd=private-value#source-fragment",
+      "https://zoom.us/s/987654321",
+    ],
+    [
+      "https://us02web.zoom.us/j/987654321?pwd=private-value#source-fragment",
+      "https://us02web.zoom.us/s/987654321",
+    ],
+    [
+      "https://courtofcompassion-org.zoom.us/j/987654321?pwd=private-value#source-fragment",
+      "https://courtofcompassion-org.zoom.us/s/987654321",
+    ],
+  ]) {
+    assert.equal(
+      buildNativeOrganizerStartUrl("987654321", joinUrl),
+      expected
+    );
+  }
+});
+
+test("native organizer start URL builder rejects unverified meeting data", () => {
+  for (const [meetingId, joinUrl, label] of [
+    ["98765x321", "https://zoom.us/j/98765x321", "malformed meeting ID"],
+    ["987654321", "https://zoom.us/j/987654322", "mismatched meeting ID"],
+    ["987654321", "not a URL", "malformed URL"],
+    ["987654321", "http://zoom.us/j/987654321", "HTTP URL"],
+    ["987654321", "https://example.test/j/987654321", "untrusted hostname"],
+    [
+      "987654321",
+      "https://zoom.us.attacker.test/j/987654321",
+      "deceptive hostname suffix",
+    ],
+    [
+      "987654321",
+      "https://bad_label.zoom.us/j/987654321",
+      "invalid Zoom subdomain label",
+    ],
+    [
+      "987654321",
+      "https://organizer:private-secret@zoom.us/j/987654321",
+      "embedded URL credentials",
+    ],
+    [
+      "987654321",
+      "https://zoom.us:8443/j/987654321",
+      "non-default port",
+    ],
+    [
+      "987654321",
+      "https://zoom.us/s/987654321",
+      "unrecognized meeting path",
+    ],
+  ]) {
+    assert.equal(
+      buildNativeOrganizerStartUrl(meetingId, joinUrl),
+      "",
+      label
+    );
+  }
+});
 
 const source = readFileSync(new URL("../server.js", import.meta.url), "utf8")
   .replace(/\r\n/g, "\n");
@@ -1070,8 +1134,8 @@ test("automatic and admin paths generate both study invitations without Zoom reg
       const meeting = {
         id: "local-meeting",
         status: "SCHEDULED",
-        zoomMeetingId: "mock-zoom",
-        zoomJoinUrl: "https://example.test/join",
+        zoomMeetingId: "987654321",
+        zoomJoinUrl: "https://zoom.us/j/987654321",
         zoomRegistrationUrl: null,
         publicInvitationToken: "mock-token",
         scheduledStart: new Date("2026-12-06T03:00:00Z"),
@@ -1117,6 +1181,7 @@ test("automatic and admin paths generate both study invitations without Zoom reg
         `(${source.slice(invitationStart, invitationEnd).trim()})`,
         {
           prisma,
+          buildNativeOrganizerStartUrl,
           getScheduledDurationMinutes,
           formatConfirmedStudySchedule,
           resolveConfirmedPresentationTimezone,
@@ -1166,7 +1231,20 @@ test("automatic and admin paths generate both study invitations without Zoom reg
       assert.equal(sent.length, 1, `${studyFocusType} ${path}`);
       assert.match(sent[0][1], studyFocusType === "BOOK_STUDY" ? /Book Study Session Ready/ : /Court Study Session Ready/);
       assert.match(sent[0][2], /December 5, 2026.*7:00 PM.*7:40 PM.*40 minutes.*America\/Los_Angeles/);
-      assert.match(sent[0][2], /https:\/\/example\.test\/join/);
+      assert.match(sent[0][2], /https:\/\/zoom\.us\/s\/987654321/);
+      assert.match(sent[0][3], /href="https:\/\/zoom\.us\/s\/987654321"/);
+      assert.match(
+        sent[0][2],
+        studyFocusType === "BOOK_STUDY"
+          ? /Start My Book Study/
+          : /Start My Court Study/
+      );
+      assert.match(
+        sent[0][3],
+        studyFocusType === "BOOK_STUDY"
+          ? /Start My Book Study/
+          : /Start My Court Study/
+      );
       if (studyFocusType === "RULES_OF_PROCEDURE") {
         assert.doesNotMatch(
           sent[0][3],
@@ -1187,6 +1265,211 @@ test("automatic and admin paths generate both study invitations without Zoom reg
       assert.equal(request.status, "SESSION_READY");
       assert.equal(meeting.invitationSendCount, 1);
     }
+  }
+});
+
+test("community-hosted Session Ready emails construct and validate native organizer start links", async () => {
+  const invitationStart = source.indexOf(
+    "async function sendCourtStudyInvitationInternal("
+  );
+  const invitationEnd = source.indexOf(
+    "\n\n// =====================================================\n// Admin route: manually send/resend Court Study invitation",
+    invitationStart
+  );
+  assert.ok(invitationStart >= 0 && invitationEnd > invitationStart);
+
+  const registrationUrl =
+    "https://zoom.us/meeting/register/participant-link";
+  const renderEmail = async ({
+    studyFocusType = "COURT_INTERVIEW",
+    zoomMeetingId = "987654321",
+    zoomJoinUrl = "https://zoom.us/j/987654321",
+  } = {}) => {
+    const meeting = {
+      id: "local-meeting",
+      status: "SCHEDULED",
+      zoomMeetingId,
+      zoomJoinUrl,
+      zoomRegistrationUrl: registrationUrl,
+      publicInvitationToken: "mock-token",
+      scheduledStart: new Date("2026-12-06T03:00:00Z"),
+      scheduledEnd: new Date("2026-12-06T03:40:00Z"),
+      timezone: "America/Los_Angeles",
+      title: "Test study",
+      invitationSendCount: 0,
+    };
+    const request = {
+      id: "test-request",
+      status: "SCHEDULED",
+      meetingFormat: "COMMUNITY_HOSTED",
+      studyFocusType,
+      organizerName: "Test Organizer",
+      organizerEmail: "organizer@example.test",
+      hostGroupName: "Test Group",
+      selectedRulesSections: studyFocusType === "RULES_OF_PROCEDURE"
+        ? [{ videoUrl: "https://court.example.test/rules" }]
+        : [],
+      bookExcerptHtml: "Test excerpt",
+      recording: {
+        recordingUrl: "https://court.example.test/recording",
+        title: "Test interview",
+      },
+      courtStudyMeeting: meeting,
+    };
+    const warnings = [];
+    const sent = [];
+    const tx = {
+      courtStudyRequest: {
+        updateMany: async ({ data }) => {
+          Object.assign(request, data);
+          return { count: 1 };
+        },
+      },
+      courtStudyMeeting: {
+        updateMany: async ({ data }) => {
+          meeting.invitationSendCount += data.invitationSendCount.increment;
+          meeting.invitationSentAt = data.invitationSentAt;
+          return { count: 1 };
+        },
+        findUnique: async () => meeting,
+      },
+    };
+    const prisma = {
+      courtStudyRequest: { findUnique: async () => request },
+      $transaction: async (operation) => operation(tx),
+    };
+    const sendInvitation = runInNewContext(
+      `(${source.slice(invitationStart, invitationEnd).trim()})`,
+      {
+        prisma,
+        buildNativeOrganizerStartUrl,
+        getScheduledDurationMinutes,
+        formatConfirmedStudySchedule,
+        resolveConfirmedPresentationTimezone,
+        resolveCourtStudyInvitationToken,
+        convert: (text) => text,
+        safeEmailHtml: (text) => text,
+        safeEmailWebUrl: (text) => text,
+        sendEmail: async (...args) => { sent.push(args); },
+        console: {
+          warn: (...args) => warnings.push(args),
+          error: (...args) => warnings.push(args),
+        },
+      }
+    );
+
+    await sendInvitation({ requestId: request.id });
+    assert.equal(sent.length, 1);
+    assert.equal(request.status, "SESSION_READY");
+    assert.equal(meeting.status, "SCHEDULED");
+    assert.equal(meeting.invitationSendCount, 1);
+
+    return {
+      plainText: sent[0][2],
+      html: sent[0][3],
+      warnings,
+    };
+  };
+
+  for (const scenario of [
+    { label: "Court Study interview branch", studyFocusType: "COURT_INTERVIEW" },
+    { label: "Book Study branch", studyFocusType: "BOOK_STUDY" },
+    { label: "Court Study rules branch", studyFocusType: "RULES_OF_PROCEDURE" },
+  ]) {
+    const { plainText, html } = await renderEmail(scenario);
+    const studyLabel = scenario.studyFocusType === "BOOK_STUDY"
+      ? "Book Study"
+      : "Court Study";
+    assert.match(plainText, new RegExp(`Start My ${studyLabel}:`), scenario.label);
+    assert.match(html, new RegExp(`Start My ${studyLabel}`), scenario.label);
+    assert.match(plainText, /https:\/\/zoom\.us\/s\/987654321/, scenario.label);
+    assert.match(
+      html,
+      /href="https:\/\/zoom\.us\/s\/987654321"/,
+      scenario.label
+    );
+    assert.match(plainText, /https:\/\/zoom\.us\/meeting\/register\/participant-link/);
+    assert.match(html, /background:#0b2a68;color:#ffffff/);
+  }
+
+  for (const [joinUrl, expectedHost] of [
+    [
+      "https://zoom.us/j/987654321?pwd=private-value#source-fragment",
+      "zoom.us",
+    ],
+    [
+      "https://us02web.zoom.us/j/987654321?pwd=private-value#source-fragment",
+      "us02web.zoom.us",
+    ],
+    [
+      "https://courtofcompassion-org.zoom.us/j/987654321?pwd=private-value#source-fragment",
+      "courtofcompassion-org.zoom.us",
+    ],
+  ]) {
+    const { plainText, html } = await renderEmail({ zoomJoinUrl: joinUrl });
+    const organizerUrl = `https://${expectedHost}/s/987654321`;
+    assert.ok(plainText.includes(organizerUrl));
+    assert.ok(html.includes(`href="${organizerUrl}"`));
+    assert.doesNotMatch(plainText, /private-value|source-fragment/);
+    assert.doesNotMatch(html, /private-value|source-fragment/);
+  }
+
+  for (const invalid of [
+    {
+      label: "mismatched meeting identifier",
+      studyFocusType: "BOOK_STUDY",
+      zoomJoinUrl: "https://zoom.us/j/987654322",
+    },
+    {
+      label: "malformed meeting identifier",
+      studyFocusType: "RULES_OF_PROCEDURE",
+      zoomMeetingId: "98765x321",
+      zoomJoinUrl: "https://zoom.us/j/98765x321",
+    },
+    {
+      label: "malformed URL",
+      zoomJoinUrl: "https://zoom.us:bad-port/j/987654321?secret=hidden",
+    },
+    {
+      label: "HTTP URL",
+      zoomJoinUrl: "http://zoom.us/j/987654321",
+    },
+    {
+      label: "untrusted hostname",
+      zoomJoinUrl: "https://example.test/j/987654321",
+    },
+    {
+      label: "deceptive hostname suffix",
+      zoomJoinUrl: "https://zoom.us.attacker.test/j/987654321",
+    },
+    {
+      label: "invalid Zoom subdomain label",
+      zoomJoinUrl: "https://bad_label.zoom.us/j/987654321",
+    },
+    {
+      label: "embedded URL credentials",
+      zoomJoinUrl: "https://organizer:private-secret@zoom.us/j/987654321",
+    },
+    {
+      label: "non-default port",
+      zoomJoinUrl: "https://zoom.us:8443/j/987654321",
+    },
+    {
+      label: "unrecognized meeting path",
+      zoomJoinUrl: "https://zoom.us/s/987654321",
+    },
+  ]) {
+    const { plainText, html, warnings } = await renderEmail(invalid);
+    assert.doesNotMatch(plainText, /Start My (?:Court|Book) Study:/, invalid.label);
+    assert.doesNotMatch(html, /Start My (?:Court|Book) Study/, invalid.label);
+    assert.match(plainText, /organizer start link could not be verified/i);
+    assert.match(html, /organizer start link could not be verified/i);
+    assert.match(plainText, /https:\/\/zoom\.us\/meeting\/register\/participant-link/);
+    assert.doesNotMatch(
+      JSON.stringify(warnings),
+      /private-secret|hidden|zoom\.us|attacker\.test/i,
+      invalid.label
+    );
   }
 });
 
