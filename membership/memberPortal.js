@@ -30,7 +30,7 @@ function getMemberPortalAssertionConfig(env = process.env) {
   return { secret, audience };
 }
 
-function verifyMemberPortalAssertion(token, config, now = Date.now()) {
+function verifyScopedMemberAssertion(token, config, endpoint, now = Date.now()) {
   if (
     !config ||
     typeof token !== "string" ||
@@ -87,7 +87,7 @@ function verifyMemberPortalAssertion(token, config, now = Date.now()) {
   if (
     claims.iss !== MEMBER_PORTAL_ISSUER ||
     claims.aud !== config.audience ||
-    claims.endpoint !== MEMBER_PORTAL_ENDPOINT ||
+    claims.endpoint !== endpoint ||
     typeof claims.sub !== "string" ||
     !claims.sub.trim() ||
     claims.sub.length > 256 ||
@@ -112,7 +112,113 @@ function verifyMemberPortalAssertion(token, config, now = Date.now()) {
     return null;
   }
 
-  return { email };
+  return { email, subject: claims.sub, issuedAt };
+}
+
+function verifyMemberPortalAssertion(token, config, now = Date.now()) {
+  const identity = verifyScopedMemberAssertion(
+    token,
+    config,
+    MEMBER_PORTAL_ENDPOINT,
+    now
+  );
+
+  return identity ? { email: identity.email } : null;
+}
+
+const MEMBER_PROFILE_ENDPOINTS = Object.freeze({
+  INITIALIZE: "POST /api/member/profile/initialize",
+  ME: "GET /api/member/profile/me",
+});
+
+function createMemberProfileAuthenticationMiddleware({
+  endpoint,
+  env = process.env,
+  now = () => Date.now(),
+} = {}) {
+  if (!Object.values(MEMBER_PROFILE_ENDPOINTS).includes(endpoint)) {
+    throw new Error("Unsupported member profile endpoint.");
+  }
+
+  return (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+
+    const config = getMemberPortalAssertionConfig(env);
+    const providerNamespace = env.MEMBER_PORTAL_PROVIDER_NAMESPACE;
+
+    if (
+      !config ||
+      typeof providerNamespace !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(providerNamespace)
+    ) {
+      return res.status(503).json({
+        success: false,
+        error: "Personal profile is temporarily unavailable.",
+      });
+    }
+
+    if (`${req.method} ${req.path}` !== endpoint) {
+      return res.status(401).json({
+        success: false,
+        error: "Authentication required.",
+      });
+    }
+
+    const hasQueryParameters =
+      req.query && Object.keys(req.query).length > 0;
+
+    const hasRequestBody =
+      req.body !== undefined &&
+      req.body !== null &&
+      (typeof req.body !== "object" ||
+        Array.isArray(req.body) ||
+        Object.keys(req.body).length > 0);
+
+    if (hasQueryParameters || hasRequestBody) {
+      return res.status(400).json({
+        success: false,
+        error: "Invalid request.",
+      });
+    }
+
+    const authorization = req.headers?.authorization;
+
+    const bearerMatch =
+      typeof authorization === "string"
+        ? /^Bearer ([^\s]+)$/i.exec(authorization)
+        : null;
+
+    if (!bearerMatch) {
+      return res.status(401).json({
+        success: false,
+        error: "Authentication required.",
+      });
+    }
+
+    const identity = verifyScopedMemberAssertion(
+      bearerMatch[1],
+      config,
+      endpoint,
+      now()
+    );
+
+    if (!identity || identity.subject !== identity.subject.trim()) {
+      return res.status(401).json({
+        success: false,
+        error: "Authentication required.",
+      });
+    }
+
+    req.memberProfileIdentity = Object.freeze({
+      identityProvider: "wix",
+      providerNamespace,
+      providerMemberId: identity.subject,
+      issuedAt: identity.issuedAt,
+      email: identity.email,
+    });
+
+    return next();
+  };
 }
 
 function createMemberPortalAuthenticationMiddleware({
@@ -244,6 +350,8 @@ function createMemberPortalSubscriptionHandler(
 
 export {
   MEMBER_PORTAL_PATH,
+  MEMBER_PROFILE_ENDPOINTS,
+  createMemberProfileAuthenticationMiddleware,
   createMemberPortalAuthenticationMiddleware,
   createMemberPortalSubscriptionHandler,
   getMemberPortalAssertionConfig,

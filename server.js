@@ -28,9 +28,15 @@ import {
 } from "./membership/environment.js";
 import {
   MEMBER_PORTAL_PATH,
+  MEMBER_PROFILE_ENDPOINTS,
+  createMemberProfileAuthenticationMiddleware,
   createMemberPortalAuthenticationMiddleware,
   createMemberPortalSubscriptionHandler,
 } from "./membership/memberPortal.js";
+import {
+  createMemberProfileInitializeHandler,
+  createMemberProfileMeHandler,
+} from "./membership/memberProfile.js";
 import {
   sendMembershipActivationConfirmation,
   createMembershipCheckoutStatusHandler,
@@ -7814,6 +7820,45 @@ app.get(
   createMemberPortalAuthenticationMiddleware(),
   createMemberPortalSubscriptionHandler(prisma)
 );
+
+// ID43.1 - Permanent Court Personal Identity
+
+const memberProfileRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    code: "PROFILE_RATE_LIMITED",
+  },
+});
+
+function setMemberProfileNoStore(req, res, next) {
+  res.set("Cache-Control", "no-store");
+  return next();
+}
+
+app.post(
+  "/api/member/profile/initialize",
+  setMemberProfileNoStore,
+  memberProfileRateLimiter,
+  createMemberProfileAuthenticationMiddleware({
+    endpoint: MEMBER_PROFILE_ENDPOINTS.INITIALIZE,
+  }),
+  createMemberProfileInitializeHandler(prisma)
+);
+
+app.get(
+  "/api/member/profile/me",
+  setMemberProfileNoStore,
+  memberProfileRateLimiter,
+  createMemberProfileAuthenticationMiddleware({
+    endpoint: MEMBER_PROFILE_ENDPOINTS.ME,
+  }),
+  createMemberProfileMeHandler(prisma)
+);
+
 
 const MEMBERSHIP_VERIFICATION_TTL_MS = 30 * 60 * 1000;
 

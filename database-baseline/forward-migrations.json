@@ -1,0 +1,9 @@
+{
+    "portableBaseline":  "20261210000000_pr18_portable_baseline",
+    "migrations":  [
+                       {
+                           "name":  "20261211022238_add_court_personal_identity",
+                           "sha256":  "08697dce6a923b52c9b96ed7159de8bfd38deac2ba5506df0f2558a7a52cf9ae"
+                       }
+                   ]
+}

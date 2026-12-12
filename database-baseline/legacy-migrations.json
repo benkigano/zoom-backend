@@ -1,0 +1,111 @@
+{
+  "applicationRevision": "2c45f72968cd0c8a2929a36ec4547b7e3c9df125",
+  "historicalMigrationCount": 26,
+  "portableBaseline": "20261210000000_pr18_portable_baseline",
+  "migrations": [
+    {
+      "name": "20260511000000_init",
+      "sha256": "e2e386357b9cdf9b09c1d2ff4a465be35b3b7c25c717b8845385268a146f1146"
+    },
+    {
+      "name": "20260522000000_add_requested_datetime_to_interview_request",
+      "sha256": "0c4ecdef6a2ba5069ee378ca66b958931389468fe084da01aae5f31679b547a0"
+    },
+    {
+      "name": "20260523000000_add_recordings_distribution",
+      "sha256": "99d32a9691edff739a638971105b9fdf712b16b8f63033063cfbb8c8da884f35"
+    },
+    {
+      "name": "20260715124000_add_court_study_meetings",
+      "sha256": "503974942d9fb151d82c2a35ecceadf72997414608d0d2e59cb25abc589730c8"
+    },
+    {
+      "name": "20260715190000_add_guest_distribution_and_court_study",
+      "sha256": "f72db84af8f5635d2e7fad1886b9223d20c91468a98d807cf70a30dc5ff864e6"
+    },
+    {
+      "name": "20260715202000_allow_court_study_request_meetings",
+      "sha256": "732b43af8b7a51f286f5f0b20281e74d325d1f29d4d949a5f1357a7ea5169af5"
+    },
+    {
+      "name": "20260718132500_add_recording_podcast_url",
+      "sha256": "ecad29fae6518de13d8f82d1d8be1c55611518c2fe6770db7bb8ea105d336660"
+    },
+    {
+      "name": "20260719162000_add_court_study_invitation_tracking",
+      "sha256": "4e4ccc22cd07252c1698f66a7debf7a70286ac535cebedc28e76f38ac7333e21"
+    },
+    {
+      "name": "20260721_add_pastor_invitation",
+      "sha256": "54808ca32c2a393b5aa27efa11310fccdd5dddb6dea94a3eec43b8d060714730"
+    },
+    {
+      "name": "20260722_add_pastor_hosted_setup_workflow",
+      "sha256": "a97062523442c0e714b5f3ca18f95c0cf270931825ad29d627475513f61b9614"
+    },
+    {
+      "name": "20260723_add_meeting_approved_status",
+      "sha256": "61b0da1e638a635139036e290a8c89614535df14f6bdaacbea08b09b1de34170"
+    },
+    {
+      "name": "20260725191500_add_zoom_registrants",
+      "sha256": "b3b9565aaf771e9555900e63d9e6b0a88779bce49197d39fd392131e0ba36f98"
+    },
+    {
+      "name": "20260726211000_add_session_ready_status",
+      "sha256": "01a77bfcc5a42a31ee2ed411598755fa56cc723e15fd92b31b5863cd6f0e162c"
+    },
+    {
+      "name": "20260803120000_add_inclusive_court_study_requests",
+      "sha256": "69cebabc0331610288bf4cd5454c7a728fb39820a23ccdd055ad88c4380589cd"
+    },
+    {
+      "name": "20260805125100_add_community_host_mode",
+      "sha256": "5c514d2506daf96610de3c50fa69033be6628a68a89f361789fce085b7f450ec"
+    },
+    {
+      "name": "20260807123500_add_session_review_and_attendance",
+      "sha256": "134807a983880a79efe47d41b11c0d2ec262f6c0abf218964546790a4787ae86"
+    },
+    {
+      "name": "20260809200500_add_organizer_zoom_oauth_identity",
+      "sha256": "b6465d6e8a09dcde5872751520dcc9f256c126ef1531f2b490c8fadf75879b48"
+    },
+    {
+      "name": "20260810164000_add_zoom_connected_status",
+      "sha256": "293c64c5a785c44434d136ea1e1b6b39bd4d677a47595ca943b11e5e5d33f528"
+    },
+    {
+      "name": "20260830210000_add_subscription_model",
+      "sha256": "5ac5e5f70152609d9dc6ef55ad91b07e20758c2f6c254caf6bea25648c632e27"
+    },
+    {
+      "name": "20260906223000_add_zoom_registrant_join_url",
+      "sha256": "683bb5277c86bc48114cffef06e745a65724cc29af8dbcf4271890211ec9c793"
+    },
+    {
+      "name": "20260916120000_add_court_study_participant",
+      "sha256": "bf8d412752f8a0567aac16a0e4f4ce2006f5f4021e3201a41553c1a41c2e05ef"
+    },
+    {
+      "name": "20260918133000_add_court_study_post_survey",
+      "sha256": "2a04c52b1611647812f8940aa3e2d049f0992f19f7cdae5543d516c5bec89c4c"
+    },
+    {
+      "name": "20260921023000_add_zoom_oauth_environment",
+      "sha256": "c8f23b8ab5674f81841223cacfa498c58047bf323db67f92e20208111c6e998d"
+    },
+    {
+      "name": "20261008220000_add_book_study_reflection_answers",
+      "sha256": "ed47852e08010c252394b71895f9423561318b358c76bbc279e4864e239b2ee0"
+    },
+    {
+      "name": "20261017171500_add_zoom_registrant_event_timestamp",
+      "sha256": "dbab071bf76232ad9c730f0878d1ca7cdd2e2ef6fb72742c8ff5afa5c600917f"
+    },
+    {
+      "name": "20261117132000_prepare_production_membership_enrollment",
+      "sha256": "88d327380b3571dee35e9cd18e58039cd526ac1b61cdccaa8c2d6a04439b1149"
+    }
+  ]
+}
