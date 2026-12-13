@@ -1,6 +1,7 @@
 // FG-A.4.4(d.3b): isolated ID43 HTTP composition; importing does not start I/O.
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
+import { createIdentityTrafficGuard } from './trafficGuard.js';
 import {
   MEMBER_PROFILE_ENDPOINTS,
   createMemberProfileAuthenticationMiddleware,
@@ -49,10 +50,23 @@ export function createIdentityApp({ prisma, assertionEnv, checkHealth, isReady, 
   // Deliberately ignore forwarded IPs until Render's ingress topology is verified.
   // A shared ingress can consequently share a single rate-limit bucket.
   app.set('trust proxy', false);
+  const traffic = createIdentityTrafficGuard();
+  const enforce = (decision, res, next) => {
+    if (decision.allowed) return next();
+    res.set('Retry-After', String(decision.retryAfter));
+    return send(res, 429, 'PROFILE_RATE_LIMITED');
+  };
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    return next();
+  });
+  // Exact health probes are exempt so a busy integration service remains observable.
+  // All other traffic shares one ceiling, including malformed and unknown routes.
+  app.use((req, res, next) => req.method === 'GET' && req.originalUrl === HEALTH
+    ? next() : enforce(traffic.service(), res, next));
+  app.use((req, res, next) => {
     const method = ROUTES.get(req.path);
     if (!method) return send(res, 404, 'NOT_FOUND');
     if (req.method !== method) {
@@ -75,10 +89,11 @@ export function createIdentityApp({ prisma, assertionEnv, checkHealth, isReady, 
     } catch { /* never expose infrastructure errors */ }
     return send(res, 503, 'SERVICE_UNAVAILABLE');
   });
+  const limitVerifiedIdentity = (req, res, next) => enforce(traffic.identity(req.memberProfileIdentity), res, next);
   app.post(INIT, limiter, requireReady, parseBody, validateBody,
-    auth(MEMBER_PROFILE_ENDPOINTS.INITIALIZE), createMemberProfileInitializeHandler(prisma, logError));
+    auth(MEMBER_PROFILE_ENDPOINTS.INITIALIZE), limitVerifiedIdentity, createMemberProfileInitializeHandler(prisma, logError));
   app.get(ME, limiter, requireReady, parseBody, validateBody,
-    auth(MEMBER_PROFILE_ENDPOINTS.ME), createMemberProfileMeHandler(prisma, logError));
+    auth(MEMBER_PROFILE_ENDPOINTS.ME), limitVerifiedIdentity, createMemberProfileMeHandler(prisma, logError));
   app.use((req, res) => send(res, 404, 'NOT_FOUND'));
   app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
