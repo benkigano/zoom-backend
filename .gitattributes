@@ -1,0 +1,33 @@
+# DBR-01: canonical LF bytes for future migration SQL.
+prisma/migrations/**/migration.sql text eol=lf
+
+# Preserve existing line-ending treatment for the 26 legacy migrations.
+prisma/migrations/20260511000000_init/migration.sql !text !eol
+prisma/migrations/20260522000000_add_requested_datetime_to_interview_request/migration.sql !text !eol
+prisma/migrations/20260523000000_add_recordings_distribution/migration.sql !text !eol
+prisma/migrations/20260715124000_add_court_study_meetings/migration.sql !text !eol
+prisma/migrations/20260715190000_add_guest_distribution_and_court_study/migration.sql !text !eol
+prisma/migrations/20260715202000_allow_court_study_request_meetings/migration.sql !text !eol
+prisma/migrations/20260718132500_add_recording_podcast_url/migration.sql !text !eol
+prisma/migrations/20260719162000_add_court_study_invitation_tracking/migration.sql !text !eol
+prisma/migrations/20260721_add_pastor_invitation/migration.sql !text !eol
+prisma/migrations/20260722_add_pastor_hosted_setup_workflow/migration.sql !text !eol
+prisma/migrations/20260723_add_meeting_approved_status/migration.sql !text !eol
+prisma/migrations/20260725191500_add_zoom_registrants/migration.sql !text !eol
+prisma/migrations/20260726211000_add_session_ready_status/migration.sql !text !eol
+prisma/migrations/20260803120000_add_inclusive_court_study_requests/migration.sql !text !eol
+prisma/migrations/20260805125100_add_community_host_mode/migration.sql !text !eol
+prisma/migrations/20260807123500_add_session_review_and_attendance/migration.sql !text !eol
+prisma/migrations/20260809200500_add_organizer_zoom_oauth_identity/migration.sql !text !eol
+prisma/migrations/20260810164000_add_zoom_connected_status/migration.sql !text !eol
+prisma/migrations/20260830210000_add_subscription_model/migration.sql !text !eol
+prisma/migrations/20260906223000_add_zoom_registrant_join_url/migration.sql !text !eol
+prisma/migrations/20260916120000_add_court_study_participant/migration.sql !text !eol
+prisma/migrations/20260918133000_add_court_study_post_survey/migration.sql !text !eol
+prisma/migrations/20260921023000_add_zoom_oauth_environment/migration.sql !text !eol
+prisma/migrations/20261008220000_add_book_study_reflection_answers/migration.sql !text !eol
+prisma/migrations/20261017171500_add_zoom_registrant_event_timestamp/migration.sql !text !eol
+prisma/migrations/20261117132000_prepare_production_membership_enrollment/migration.sql !text !eol
+
+# Preserve portable recovery source files consistently.
+database-baseline/** text eol=lf

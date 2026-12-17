@@ -31,6 +31,8 @@ import {
   createMemberPortalAuthenticationMiddleware,
   createMemberPortalSubscriptionHandler,
 } from "./membership/memberPortal.js";
+import { createIdentityApp } from "./identity/createIdentityApp.js";
+import { createOperationalIdentityMiddleware } from "./identity/operationalIdentity.js";
 import {
   sendMembershipActivationConfirmation,
   createMembershipCheckoutStatusHandler,
@@ -808,6 +810,9 @@ app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   next();
 });
+
+// DI-03: exact identity routes only, before shared CORS/limiters/body parsing.
+app.use(createOperationalIdentityMiddleware({ prisma, createIdentityApp }));
 
 function isStructuredBookExcerptPath(path) {
   return /^\/api\/book-study\/(?:participant-)?excerpt(?:\/|$)/i.test(path);
@@ -7814,6 +7819,8 @@ app.get(
   createMemberPortalAuthenticationMiddleware(),
   createMemberPortalSubscriptionHandler(prisma)
 );
+
+// DI-03: identity routes are handled by the dedicated early middleware.
 
 const MEMBERSHIP_VERIFICATION_TTL_MS = 30 * 60 * 1000;
 

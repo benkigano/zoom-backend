@@ -693,3 +693,47 @@ model MembershipEnrollment {
   @@index([createdAt])
 }
 
+
+
+/**
+ * ID43.1 - Permanent Court Personal Identity
+ */
+
+enum CourtMemberAccountStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model CourtMember {
+  id            String                   @id @default(cuid())
+  displayName   String?
+  primaryEmail  String                   @unique
+  accountStatus CourtMemberAccountStatus @default(ACTIVE)
+
+  identities CourtMemberIdentity[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([accountStatus])
+}
+
+model CourtMemberIdentity {
+  id                String @id @default(cuid())
+  courtMemberId     String
+  identityProvider  String
+  providerNamespace String
+  providerMemberId  String
+  verifiedEmail     String
+  verifiedAt        DateTime
+
+  courtMember CourtMember @relation(fields: [courtMemberId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([identityProvider, providerNamespace, providerMemberId])
+  @@index([courtMemberId])
+  @@index([verifiedEmail])
+}
+

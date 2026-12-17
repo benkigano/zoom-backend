@@ -1,0 +1,261 @@
+{
+    "name":  "20261210000000_pr18_portable_baseline",
+    "status":  "LOCAL_VALIDATED_DIRECTOR_ACCEPTED",
+    "applicationRevision":  "2c45f72968cd0c8a2929a36ec4547b7e3c9df125",
+    "recoveredBaselineRevision":  "6823ff8db89d3f5b9859dd90cd803b199b80aa2d",
+    "recoveredSqlSha256":  "3b7481fb336a04156e12f9ff4f3620ef09bce29769116a378a962907a9a69c81",
+    "applicationSchemaSha256":  "783779bf16d7fadd85896728d66e7c4e88de7c519cdb04899fc1582ef8211888",
+    "portableSqlSha256":  "9d30e7f948a60ae687e5a964540c91a6bc9c01b8b890255d4ba7ec3fbf26321a",
+    "operationalInventoryDate":  "2026-12-10",
+    "applicationTables":  21,
+    "applicationColumns":  297,
+    "applicationEnums":  13,
+    "applicationIndexes":  103,
+    "primaryKeys":  21,
+    "foreignKeys":  20,
+    "normalizedColumnSha256":  "29f40c441da688fe0883851ebc287916b5d3b8912d17ff66b61c2fec832d77d6",
+    "indexNameSha256":  "070e776147ebd11eb4fcf6bdcf48b48cb343d01fb452b81a875a7ca93805fe6d",
+    "constraintNameSha256":  "e032611c9939ca9918eb5bb1ba44074fd5f0325676e8ca4adf88c722fb96f712",
+    "reconciledEnums":  [
+                            "RecordingStatus",
+                            "CourtStudyHostMode",
+                            "CourtStudyRequestStatus"
+                        ],
+    "sqlOnlySafeguards":  [
+                              "MembershipEnrollment_one_active_per_email_plan"
+                          ],
+    "excludedInfrastructure":  [
+                                   "pg_stat_statements",
+                                   "_prisma_migrations metadata managed by Prisma"
+                               ],
+    "limitations":  [
+                        "DBR-01 local Director acceptance, ID43.1 controlled integration acceptance and ID43.1 local application acceptance are complete. Operational release remains separately gated.",
+                        "Production and staging deployment were neither authorized nor tested.",
+                        "The guarded deployment utility is restricted to the designated isolated Windows PostgreSQL cluster and approved database names.",
+                        "The local named mutex does not exclude external database clients or all server replacement scenarios; destination verification and Prisma execution use separate connections.",
+                        "Forward migration inventory approval depends on controlled Git review and is not protection against coordinated modification of all integrity controls.",
+                        "The portable baseline preserves RecordingStatus.PUBLISHED and the SQL-only membership partial unique index. Their broader reconciliation remains outside DBR-01.",
+                        "PostgreSQL 18.7 local acceptance does not establish compatibility with every future PostgreSQL or Prisma version.",
+                        "ID43 forward migration compatibility and separate ID43.1 local application acceptance are complete; operational compatibility remains separately gated."
+                    ],
+    "acceptance":  {
+                       "reference":  "DBR-01.6-R(c.2)",
+                       "evidenceDatePacific":  "2026-12-10",
+                       "acceptedApplicationRevision":  "2c45f72968cd0c8a2929a36ec4547b7e3c9df125",
+                       "directorAcceptance":  "RATIFIED",
+                       "finalCopilotValidation":  "PASS",
+                       "previousStatus":  "LOCAL_CANDIDATE_PENDING_ACCEPTANCE",
+                       "supersededLimitations":  [
+                                                     "Actual PostgreSQL execution remains unverified.",
+                                                     "Full index and constraint definition comparison remains pending.",
+                                                     "RecordingStatus.PUBLISHED is preserved at database level only.",
+                                                     "Original historical migration files remain unchanged."
+                                                 ],
+                       "historicalMigrationChecksums":  {
+                                                            "passed":  26,
+                                                            "total":  26,
+                                                            "pinnedManifestSha256":  "bc4bf08167d2910e4141b1d032dc8ed579452417513bb5ce01ad1154682d0200"
+                                                        },
+                       "portableBaseline":  {
+                                                "name":  "20261210000000_pr18_portable_baseline",
+                                                "sha256":  "9d30e7f948a60ae687e5a964540c91a6bc9c01b8b890255d4ba7ec3fbf26321a",
+                                                "independentReconstructions":  {
+                                                                                   "passed":  2,
+                                                                                   "total":  2
+                                                                               },
+                                                "applicationTables":  21,
+                                                "orderedEnumTypes":  13,
+                                                "applicationIndexes":  103,
+                                                "applicationConstraints":  185,
+                                                "structuralComparisons":  {
+                                                                              "passed":  598,
+                                                                              "total":  598
+                                                                          }
+                                            },
+                       "membershipSafeguards":  {
+                                                    "passed":  7,
+                                                    "total":  7,
+                                                    "syntheticRecordsRetained":  0
+                                                },
+                       "migrationIntegrityAcceptance":  {
+                                                            "passed":  14,
+                                                            "total":  14
+                                                        },
+                       "databaseSafeguardAcceptance":  {
+                                                           "passed":  11,
+                                                           "total":  11,
+                                                           "correctedUtilitySha256":  "6d196991c64adc590142d9a7fc328a74ec5897a7db9f25e583f65cd6dd1c8236",
+                                                           "environmentRestoration":  "VERIFIED",
+                                                           "concurrentLocalInvocationRejection":  "VERIFIED",
+                                                           "failedMigrationPreservation":  "VERIFIED",
+                                                           "automaticRepair":  false
+                                                       },
+                       "id43ForwardMigration":  {
+                                                    "name":  "20261211022238_add_court_personal_identity",
+                                                    "sha256":  "08697dce6a923b52c9b96ed7159de8bfd38deac2ba5506df0f2558a7a52cf9ae",
+                                                    "result":  "PASSED_IN_ISOLATED_INTEGRATION_WORKSPACE",
+                                                    "baselineReapplied":  false,
+                                                    "applicationTablesAfterMigration":  23
+                                                },
+                       "protectedDatabaseHistories":  {
+                                                          "id43_test":  "PRESERVED",
+                                                          "dbr01_test_a":  "PRESERVED",
+                                                          "dbr01_test_b":  "PRESERVED"
+                                                      },
+                       "correctiveAudit":  {
+                                               "originalRecommendation":  "CONDITIONAL_PASS",
+                                               "criticalFindings":  0,
+                                               "highFindings":  0,
+                                               "mediumFindings":  3,
+                                               "lowFindings":  1,
+                                               "technicalCorrections":  "IMPLEMENTED_AND_TESTED",
+                                               "finalValidation":  "PASS"
+                                           },
+                       "productionModified":  false,
+                       "stagingModified":  false,
+                       "historicalMigrationFilesModified":  false,
+                       "applicationSourceModified":  false,
+                       "directorRatification":  {
+                                                    "reference":  "DBR-01.7-R",
+                                                    "cumulativeRevision":  "1.74",
+                                                    "previousManifestStatus":  "LOCAL_VALIDATED_PENDING_DIRECTOR_ACCEPTANCE",
+                                                    "ratifiedProvisions":  7,
+                                                    "acceptedRequirements":  15,
+                                                    "scope":  "ISOLATED_LOCAL_DEVELOPMENT",
+                                                    "findingDispositions":  {
+                                                                                "DBR-R01":  "RESOLVED",
+                                                                                "DBR-R02":  "RESOLVED",
+                                                                                "DBR-R03":  "ACCEPTABLE_MITIGATION",
+                                                                                "DBR-R04":  "ACCEPTABLE_MITIGATION",
+                                                                                "DBR-R05":  "RESOLVED"
+                                                                            },
+                                                    "newMaterialDefects":  0,
+                                                    "functionalTestsRepeatedByCopilot":  false,
+                                                    "operationalDeploymentAuthorized":  false,
+                                                    "historicalEvidenceScope":  "Original DBR-01 recovery and acceptance activity"
+                                                }
+                   },
+    "id43Integration":  {
+                            "reference":  "ID43.1-DBR-I",
+                            "authorization":  "LOCAL_INTEGRATION_ONLY",
+                            "recoveryFilesCopied":  8,
+                            "existingId43FilesPreserved":  6,
+                            "approvedForwardMigrations":  1,
+                            "forwardInventorySha256":  "710d2afbe9b6a1159d3f358e976c9ffbe8c7d3ff8385c4823c1d4e0fa57e1c6b",
+                            "integrationAcceptance":  "DIRECTOR_ACCEPTED",
+                            "applicationAcceptance":  "DIRECTOR_ACCEPTED",
+                            "applicationAcceptanceCriteria":  21,
+                            "databaseExecutionAuthorized":  false,
+                            "operationalDeploymentAuthorized":  false,
+                            "protectedDatabaseSafeguard":  {
+                                                               "reference":  "ID43.1-DBR-I(g.2b)",
+                                                               "protectedDatabase":  "dbr01_test_a",
+                                                               "allowedDatabase":  "dbr01_test_b",
+                                                               "enforcement":  "POWERSHELL_PARAMETER_VALIDATESET",
+                                                               "integratedUtilitySha256":  "2cba5f5a97c466cb953619cc4f3901d9c74b60fc4b4d7cb5d5e0ae29373b1e04",
+                                                               "databaseExecutionAuthorized":  false,
+                                                               "implementationStatus":  "IMPLEMENTED_AND_PARAMETER_VALIDATED",
+                                                               "validationEvidence":  {
+                                                                                          "reference":  "ID43.1-DBR-I(g.2c)-R",
+                                                                                          "utilityFingerprintVerified":  true,
+                                                                                          "boundedUtilityChangeVerified":  true,
+                                                                                          "syntaxValidation":  "PASS",
+                                                                                          "testMethod":  "EXTRACTED_ACTUAL_PARAMETER_DECLARATION",
+                                                                                          "testsPassed":  2,
+                                                                                          "testsTotal":  2,
+                                                                                          "databaseA":  "PARAMETER_REJECTED",
+                                                                                          "databaseB":  "PARAMETER_ACCEPTED",
+                                                                                          "deploymentUtilityBodyExecuted":  false,
+                                                                                          "executionPolicyModified":  false,
+                                                                                          "databaseConnections":  0,
+                                                                                          "migrationsExecuted":  0,
+                                                                                          "initialTestInterruption":  "UnauthorizedAccess",
+                                                                                          "limitation":  "Parameter safeguard validated; external database clients remain outside its protection."
+                                                                                      }
+                                                           },
+                            "directorApplicationRatification": {
+                                "reference": "FG-A.3.7-T5(d)-R",
+                                "evidenceDatePacific": "2026-12-11",
+                                "cumulativeRevision": "1.76",
+                                "previousApplicationAcceptance": "PENDING",
+                                "ratifiedProvisions": 12,
+                                "architecturalPrinciplesPreserved": 94,
+                                "applicationAcceptanceCriteriaAccepted": 21,
+                                "scope": "ISOLATED_LOCAL_APPLICATION_ACCEPTANCE_ONLY",
+                                "finalIndependentAudit": "PASS",
+                                "closedStages": [
+                                    "T1",
+                                    "T2",
+                                    "T3",
+                                    "T4",
+                                    "T5",
+                                    "COMP-01-B"
+                                ],
+                                "criterion15Evidence": "SOURCE_AND_SCHEMA_INSPECTION_ONLY_NO_SEPARATE_RUNTIME_OWNERSHIP_TEST",
+                                "criterion21CandidateSourceInspection": "ACCEPTED",
+                                "criterion21ActualStagingCommitSecurityGate": "OUTSTANDING",
+                                "originalT2Execution": {
+                                    "passed": 8,
+                                    "total": 9,
+                                    "originalFailurePreserved": true
+                                },
+                                "compatibilityUnitTests": {
+                                    "passed": 7,
+                                    "total": 7
+                                },
+                                "compatibilityLiveProbes": {
+                                    "passed": 5,
+                                    "total": 5
+                                },
+                                "httpAcceptanceGroups": {
+                                    "passed": 15,
+                                    "total": 15
+                                },
+                                "regressionTests": {
+                                    "passed": 173,
+                                    "total": 173
+                                },
+                                "historicalIntegrationSnapshotNote": "directorIntegrationRatification.applicationAcceptanceCriteriaPending records the historical integration checkpoint, superseded for current application acceptance by this record.",
+                                "sourcePreservation": {
+                                    "preflightReference": "FG-A.3.8(b)",
+                                    "candidatePaths": 20,
+                                    "historicalFingerprintMatches": 12,
+                                    "newPreservationFingerprints": 8,
+                                    "archiveReference": "FG-A.3.8(c.1)",
+                                    "archiveAcceptanceReference": "FG-A.3.8(d)-R",
+                                    "archivedSourceFingerprintMatches": 20,
+                                    "archiveEntries": 23,
+                                    "diagnosticHarnessesPreserved": 4,
+                                    "archiveSha256": "769b25c7c76ab0adcf256db6b086ab16e6808e4609d0ca30d59d3f8f2ff6f138",
+                                    "archiveRequiresParentRevision": true
+                                },
+                                "separatelyGated": [
+                                    "actual Wix assertion issuance",
+                                    "frontend integration",
+                                    "historical ownership association",
+                                    "administrative deletion",
+                                    "mandatory profile-first activation",
+                                    "Git staging and commit",
+                                    "remote Git operations",
+                                    "staging and production operations",
+                                    "database execution",
+                                    "deployment and publication",
+                                    "live Stripe"
+                                ],
+                                "databaseExecutionAuthorized": false,
+                                "operationalDeploymentAuthorized": false
+                            },
+                            "directorIntegrationRatification":  {
+                                                                    "reference":  "ID43.1-DBR-I(h)-R",
+                                                                    "cumulativeRevision":  "1.75",
+                                                                    "ratifiedProvisions":  8,
+                                                                    "finalIndependentAudit":  "PASS",
+                                                                    "unresolvedMaterialDefects":  0,
+                                                                    "scope":  "CONTROLLED_LOCAL_INTEGRATION_ONLY",
+                                                                    "architecturalPrinciplesPreserved":  94,
+                                                                    "applicationAcceptanceCriteriaPending":  21,
+                                                                    "databaseExecutionAuthorized":  false,
+                                                                    "operationalDeploymentAuthorized":  false
+                                                                }
+                        }
+}
